@@ -1,0 +1,22 @@
+{
+  "cell": [96, 96],
+  "anims": [
+    { "name": "idle", "frames": 8, "origin": [48, 80] },
+    { "name": "walk", "frames": 8, "origin": [48, 80] },
+    { "name": "run", "frames": 8, "origin": [48, 80] },
+    { "name": "skid", "frames": 1, "origin": [48, 80] },
+    { "name": "jump", "frames": 5, "origin": [48, 80] },
+    { "name": "leap", "frames": 5, "origin": [48, 80] },
+    { "name": "flail", "frames": 2, "origin": [48, 80] },
+    { "name": "land", "frames": 3, "origin": [48, 80] },
+    { "name": "hard land", "frames": 3, "origin": [48, 80] },
+    { "name": "roll", "frames": 8, "origin": [48, 80] },
+    { "name": "hang", "frames": 4, "origin": [48, 48] },
+    { "name": "climb", "frames": 10, "origin": [48, 48] },
+    { "name": "collapse", "frames": 4, "origin": [48, 80] },
+    { "name": "swing", "frames": 9, "origin": [48, 48] },
+    { "name": "wall slide", "frames": 2, "origin": [48, 80] },
+    { "name": "wall kick", "frames": 1, "origin": [48, 80] },
+    { "name": "vault", "frames": 5, "origin": [48, 80] }
+  ]
+}

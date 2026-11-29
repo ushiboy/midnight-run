@@ -1,0 +1,8 @@
+// Run of vaults. Low steps lined up at regular intervals, cleared in rhythm: vault → drop → a few steps → next
+                                                            #####
+                    #####                                   #####
+                    #####               #####               #####
+#####               #####               #####               #####
+#####               #####               #####               #####
+#####               #####               #####               #####
+=================================================================

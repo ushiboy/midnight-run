@@ -1,0 +1,6 @@
+{
+  "image": "tiles.png",
+  "block": { "x": 0, "y": 0, "w": 32, "h": 32, "anchor": [0, 0], "edge": 8 },
+  "pipe_back": { "x": 33, "y": 0, "w": 7, "h": 16, "anchor": [3, 16] },
+  "pipe_front": { "x": 41, "y": 0, "w": 9, "h": 12, "anchor": [4, 7] }
+}

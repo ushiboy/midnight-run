@@ -1,0 +1,3 @@
+// The first pit (48px). Right after the start, where it is visible. Narrow enough to clear even with a jump from walking.
+// This is where you learn that falling in is instant death
+=      =

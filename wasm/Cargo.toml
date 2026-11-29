@@ -1,0 +1,31 @@
+[package]
+name = "midnight-core"
+version = "0.1.0"
+edition = "2024"
+description = "Game core for Midnight Run (compiled to WebAssembly)"
+license = "MIT"
+repository = ""
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints.clippy]
+fn_params_excessive_bools = "warn"
+struct_excessive_bools = "warn"
+
+[dependencies]
+wasm-bindgen = "0.2"
+console_error_panic_hook = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = true
+
+[profile.tools]
+inherits = "release"
+lto = false
+incremental = true
+
+[build-dependencies]
+miniz_oxide = "0.8"
+serde_json = "1"

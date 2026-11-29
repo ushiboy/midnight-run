@@ -1,0 +1,89 @@
+// 1. The first pit, steps and low walls: jump, jump with a run-up (falling into the pit is instant death)
+run 160
+pit-first
+run 140
+steps
+
+// 2. Climbing walls: grab the edge and climb, breakfall when dropping from a high place
+run 240
+climb
+run 240
+climb-up
+
+// 3. Tall tower: hang from the edge, then drop
+run 260
+tower
+run 280
+tower-low
+
+// 4. Rooftop gaps: jump from rooftop to rooftop (pits under the gaps)
+run 300
+gaps
+run 260
+gaps-four
+
+// 5. Pipes: swing across to a high rooftop
+run 300
+pipes
+run 300
+pipes
+
+// 6. Wall-kick shaft: duck under the overpass, kick off the walls to the top of the tower
+run 360
+shaft
+
+// 7. Mixed sections (1st lap)
+run 300
+pit
+run 284
+vaults
+run 260
+split-3
+run 300
+gaps-run
+run 240
+pipes-3
+run 320
+step-down
+run 300
+vaults-three
+run 240
+tower-lap
+run 360
+shaft
+
+// 7. Mixed sections (2nd lap)
+run 260
+pit
+run 244
+vaults-b
+run 260
+split-4
+run 300
+gaps-run-b
+run 240
+pipes-4
+run 320
+step-down-b
+run 300
+vaults-three
+run 240
+tower-b-lap
+run 360
+shaft
+
+// 8. Before the goal
+run 240
+home-vaults
+run 220
+home-gaps
+run 220
+home-step-down
+run 220
+home-wall
+
+// Finally two low steps, then a 300px (12.5m) straight to the goal
+run 340
+pit-mid
+run 236
+finish

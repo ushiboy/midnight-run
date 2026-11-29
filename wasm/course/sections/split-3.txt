@@ -1,0 +1,11 @@
+// Split path. The fast upper route, jumping from a low step onto a 64px-high roof and leaping the breaks at top speed; and
+// the slow lower route, going along the floor below and climbing a wall at each break
+         ####################   #####  ####################   #####  ####################
+         ####################   #####  ####################   #####  ####################
+                                #####                         #####
+######                          #####                         #####
+######                          #####                         #####
+######                          #####                         #####
+######                          #####                         #####
+######                          #####                         #####
+=========================================================================================

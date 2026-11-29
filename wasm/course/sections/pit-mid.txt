@@ -1,0 +1,2 @@
+// Straight pit (64px)
+=        =
