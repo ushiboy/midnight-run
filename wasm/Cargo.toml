@@ -4,7 +4,6 @@ version = "0.1.0"
 edition = "2024"
 description = "Game core for Midnight Run (compiled to WebAssembly)"
 license = "MIT"
-repository = ""
 
 [lib]
 crate-type = ["cdylib", "rlib"]
