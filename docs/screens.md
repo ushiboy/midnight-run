@@ -4,7 +4,7 @@ Implemented in `wasm/src/game.rs` and `wasm/src/hud.rs`.
 
 ## Title
 
-- At startup, and after GAME OVER or STAGE CLEAR, you are on the title screen (MIDNIGHT RUN / PUSH START). ↑↓ picks the mode (below), and Start begins the countdown. The chosen mode carries over to the next game
+- At startup, and after GAME OVER or STAGE CLEAR, you are on the title screen (MIDNIGHT RUN / PUSH START). ↑↓ picks the mode (below), and Start or A begins the countdown. The chosen mode carries over to the next game
 
 ## Modes
 
@@ -16,7 +16,7 @@ Choose EASY, NORMAL, or HARD on the title (NORMAL at first). What differs is wha
 
 ## Countdown
 
-- Before you start running (when you press Start on the title, when you restart after going down), it counts 3, 2, 1, about 1 second each, and then GO! lets you run. While it counts you can't move and the time doesn't advance
+- Before you start running (when you press Start or A on the title, when you restart after going down), it counts 3, 2, 1, about 1 second each, and then GO! lets you run. While it counts you can't move and the time doesn't advance
 
 ## Pause
 

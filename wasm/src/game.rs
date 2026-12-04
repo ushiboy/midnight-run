@@ -116,7 +116,7 @@ impl Game {
                 self.mode = Mode::TITLE_MENU[j];
                 self.cue(Sound::Count, 0.5);
             }
-            if start {
+            if input.pressed(button::START | button::A) {
                 self.phase = Phase::COUNT_FROM_THREE;
                 self.player.mode = self.mode;
                 self.cue(Sound::Start, 1.0);
@@ -565,7 +565,7 @@ mod tests {
         let mut g = Game::new();
         let x = g.player.x;
         for _ in 0..200 {
-            g.step(button::RIGHT | button::A);
+            g.step(button::RIGHT | button::B);
         }
         assert_eq!(g.phase, Phase::Title);
         assert_eq!((g.player.x, g.time), (x, 0));
@@ -573,6 +573,15 @@ mod tests {
         assert_eq!(g.countdown_number(), Some(3));
         g.step(0);
         assert!(matches!(g.phase, Phase::Countdown { frames_left } if frames_left < COUNTDOWN_FRAMES), "counting");
+    }
+
+    #[test]
+    fn a_starts_the_game_from_the_title_like_start() {
+        let mut g = Game::new();
+        g.step(button::DOWN);
+        g.step(button::A);
+        assert_eq!(g.countdown_number(), Some(3), "counting down");
+        assert_eq!(g.player.mode, Mode::Hard, "in the mode picked");
     }
 
     #[test]
