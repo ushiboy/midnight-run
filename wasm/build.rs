@@ -71,23 +71,29 @@ fn write_empty_runner_bin(bin: &Path) {
 }
 
 fn course(dir: &Path) {
-    let sections = dir.join("sections");
     println!("cargo:rerun-if-changed={}", dir.display());
-    println!("cargo:rerun-if-changed={}", sections.display());
-    let stage = dir.join("stage.txt");
-    println!("cargo:rerun-if-changed={}", stage.display());
-    let mut names: Vec<_> = std::fs::read_dir(&sections)
-        .map(|d| d.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "txt")).collect())
-        .unwrap_or_default();
-    names.sort();
-    let mut rs = format!("pub static STAGE: &str = include_str!({:?});\npub static SECTIONS: &[(&str, &str)] = &[\n", stage.display().to_string());
-    for p in names {
-        println!("cargo:rerun-if-changed={}", p.display());
-        let name = p.file_stem().unwrap().to_string_lossy();
-        writeln!(rs, "    ({name:?}, include_str!({:?})),", p.display().to_string()).unwrap();
+    let mut stages = texts(&dir.join("stages"));
+    stages.sort_by_key(|p| p.file_stem().unwrap().to_string_lossy().parse::<u32>().expect("stages are named by number: 1.txt, 2.txt, ..."));
+    let mut sections = texts(&dir.join("sections"));
+    sections.sort();
+    let mut rs = String::new();
+    for (name, files) in [("STAGES", stages), ("SECTIONS", sections)] {
+        writeln!(rs, "pub static {name}: &[(&str, &str)] = &[").unwrap();
+        for p in files {
+            println!("cargo:rerun-if-changed={}", p.display());
+            let name = p.file_stem().unwrap().to_string_lossy();
+            writeln!(rs, "    ({name:?}, include_str!({:?})),", p.display().to_string()).unwrap();
+        }
+        rs.push_str("];\n");
     }
-    rs.push_str("];\n");
     std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join("course.rs"), rs).unwrap();
+}
+
+fn texts(dir: &Path) -> Vec<std::path::PathBuf> {
+    println!("cargo:rerun-if-changed={}", dir.display());
+    std::fs::read_dir(dir)
+        .map(|d| d.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "txt")).collect())
+        .unwrap_or_default()
 }
 
 fn stage(dir: &Path) {

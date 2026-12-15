@@ -12,6 +12,6 @@ The development steps are in the repository's [README.md](../README.md).
 | [Controls](controls.md) | Button and keyboard assignments, what each button does |
 | [Movement and fall rules](rules.md) | Fall height and breakfalls; grabbing, climbing, pipes, walls; advanced moves that keep momentum; when you go down |
 | [FLOW and feedback](flow.md) | How FLOW is counted; effects such as the outline glow, top-speed lines, and chime |
-| [Stage](course.md) | The layout of the 1000m course and the danger-edge markers |
-| [Screens and game flow](screens.md) | Title, modes, countdown, pause, the display at the top of the screen, GAME OVER and STAGE CLEAR |
+| [Stages](course.md) | The stages in order, their layout, writing a stage, and the danger-edge markers |
+| [Screens and game flow](screens.md) | Title, modes, countdown, pause, the display at the top of the screen, GAME OVER, STAGE CLEAR and ALL CLEAR |
 | [Sound effects](sound.md) | The kinds of sound effects and when they play |

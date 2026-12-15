@@ -1,0 +1,33 @@
+// Stage 4: the harder versions, then the run home
+
+run 200
+pit
+run 244
+vaults-b
+run 260
+split-4
+run 300
+gaps-run-b
+run 240
+pipes-4
+run 320
+step-down-b
+run 300
+tower-b-lap
+
+// The run home: vaults, rooftop gaps, roofs stepping down, a wall
+run 240
+home-vaults
+run 220
+home-gaps
+run 220
+home-step-down
+run 220
+home-wall
+
+// Finally a straight pit and two low steps, then a 300px (12.5m) straight to the goal
+run 340
+pit-mid
+run 236
+finish
+run 300

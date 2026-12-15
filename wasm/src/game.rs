@@ -1,6 +1,7 @@
 use crate::anim::{AnimId, Bank};
 use crate::backdrop::Backdrop;
-use crate::hud::{self, Hud};
+use crate::course::STAGES;
+use crate::hud::{self, Hud, Panel};
 use crate::input::{Input, button};
 use crate::player::{self, Player, State};
 use crate::render::{AURA, Depth, EdgeDrop, PLAYER_PAL, Placed, SCREEN_W, SPEED_LINE, Screen};
@@ -32,6 +33,7 @@ const SWING_FRAME_STEP_DEG: f32 = 15.0;
 const SWING_FRAMES: usize = 9;
 
 pub struct Game {
+    stage: usize,
     pub world: World,
     edge_drops: Vec<LeftRight<EdgeDrop>>,
     pub player: Player,
@@ -44,6 +46,7 @@ pub struct Game {
     sounds: Vec<SoundCue>,
     pub lives: u8,
     pub time: u32,
+    stage_frames: [u32; STAGES],
     pub best_x: f32,
     pub phase: Phase,
     pub go: u32,
@@ -60,10 +63,11 @@ pub struct Game {
 
 impl Game {
     pub fn new() -> Game {
-        let world = World::course();
+        let world = World::course(0);
         let player = Player::new(&world, Mode::default());
         let best_x = player.x;
         let mut g = Game {
+            stage: 0,
             edge_drops: edge_drops(&world),
             world,
             player,
@@ -76,6 +80,7 @@ impl Game {
             sounds: Vec::new(),
             lives: LIVES,
             time: 0,
+            stage_frames: [0; STAGES],
             best_x,
             phase: Phase::Title,
             go: 0,
@@ -117,9 +122,7 @@ impl Game {
                 self.cue(Sound::Count, 0.5);
             }
             if input.pressed(button::START | button::A) {
-                self.phase = Phase::COUNT_FROM_THREE;
-                self.player.mode = self.mode;
-                self.cue(Sound::Start, 1.0);
+                self.count_in(0);
             }
             return;
         }
@@ -134,6 +137,7 @@ impl Game {
         self.frame = self.frame.wrapping_add(1);
         match self.phase {
             Phase::Over { frames } | Phase::Cleared { frames } => {
+                let ready = self.waits_for_start();
                 if let Phase::Over { .. } = self.phase {
                     self.phase = Phase::Over { frames: frames.saturating_add(1) };
                 } else {
@@ -141,8 +145,12 @@ impl Game {
                     self.idle();
                     self.fade_effects();
                 }
-                if frames >= OVER_WAIT_FRAMES && start {
-                    self.back_to_title();
+                if ready && start {
+                    if let Some(Panel::Cleared(_)) = self.panel() {
+                        self.count_in(self.stage + 1);
+                    } else {
+                        self.back_to_title();
+                    }
                 }
                 return;
             }
@@ -180,6 +188,7 @@ impl Game {
         }
         if self.player.x >= self.world.goal_x && !down {
             self.phase = Phase::Cleared { frames: 0 };
+            self.stage_frames[self.stage] = self.time;
             self.cue(Sound::Go, 1.0);
         }
         self.keep_flow(down);
@@ -237,9 +246,9 @@ impl Game {
             frames: self.time,
             metres: self.metres(),
             lives: self.lives,
-            game_over: matches!(self.phase, Phase::Over { .. }).then_some(self.record),
-            cleared_time: matches!(self.phase, Phase::Cleared { .. }).then_some(self.time),
-            title_frame: (self.phase == Phase::Title).then_some(self.frame),
+            stage: self.stage + 1,
+            panel: self.panel(),
+            push_start_frame: self.waits_for_start().then_some(self.frame),
             mode: self.mode.name(),
             paused: self.paused,
             countdown_number: self.countdown_number(),
@@ -255,6 +264,24 @@ impl Game {
         ((self.best_x.min(self.world.goal_x) - self.world.start_feet.0).max(0.0) / hud::PX_PER_M).round() as u32
     }
 
+    pub fn panel(&self) -> Option<Panel> {
+        match self.phase {
+            Phase::Title => Some(Panel::Title),
+            Phase::Over { .. } => Some(Panel::Over(self.record)),
+            Phase::Cleared { .. } if self.stage + 1 == STAGES => Some(Panel::AllCleared { stage_frames: self.stage_frames }),
+            Phase::Cleared { .. } => Some(Panel::Cleared(self.record)),
+            Phase::Countdown { .. } | Phase::Running => None,
+        }
+    }
+
+    pub fn waits_for_start(&self) -> bool {
+        match self.phase {
+            Phase::Title => true,
+            Phase::Over { frames } | Phase::Cleared { frames } => frames >= OVER_WAIT_FRAMES,
+            Phase::Countdown { .. } | Phase::Running => false,
+        }
+    }
+
     pub fn countdown_number(&self) -> Option<u32> {
         match self.phase {
             Phase::Countdown { frames_left } => Some(frames_left.div_ceil(COUNT_STEP_FRAMES)),
@@ -266,18 +293,31 @@ impl Game {
         &self.screen.rgba
     }
 
-    fn back_to_title(&mut self) {
+    pub fn enter_stage(&mut self, stage: usize) {
+        self.stage = stage;
+        self.world = World::course(stage);
+        self.edge_drops = edge_drops(&self.world);
         self.player = Player::new(&self.world, self.mode);
         self.best_x = self.player.x;
-        self.lives = LIVES;
         self.time = 0;
-        self.phase = Phase::Title;
         self.go = 0;
         self.record = Record::default();
-        self.best_flow = 0;
         self.break_flow();
         self.paused = false;
         self.settle_camera();
+    }
+
+    fn back_to_title(&mut self) {
+        self.enter_stage(0);
+        self.lives = LIVES;
+        self.phase = Phase::Title;
+        self.best_flow = 0;
+    }
+
+    fn count_in(&mut self, stage: usize) {
+        self.enter_stage(stage);
+        self.phase = Phase::COUNT_FROM_THREE;
+        self.cue(Sound::Start, 1.0);
     }
 
     fn keep_flow(&mut self, down: bool) {
@@ -555,6 +595,26 @@ mod tests {
         }
     }
 
+    fn reach_goal(g: &mut Game) {
+        g.player.x = g.world.goal_x - 2.0;
+        g.player.vx = player::MAX_RUN;
+        for _ in 0..3 {
+            g.step(button::RIGHT);
+        }
+        assert!(matches!(g.phase, Phase::Cleared { .. }), "cleared on reaching the goal");
+    }
+
+    fn wait_out(g: &mut Game) {
+        for _ in 0..OVER_WAIT_FRAMES {
+            g.step(0);
+        }
+    }
+
+    fn clear_stage(g: &mut Game) {
+        reach_goal(g);
+        wait_out(g);
+    }
+
     #[test]
     fn the_swing_frames_picked_are_the_ones_drawn() {
         assert_eq!(Bank::from_sprite_sheet().len(AnimId::Swing), SWING_FRAMES);
@@ -699,22 +759,73 @@ mod tests {
     fn reaching_the_goal_clears_the_stage_and_stops_the_clock() {
         let mut g = started();
         g.step(0);
-        g.player.x = g.world.goal_x - 2.0;
-        g.player.vx = 3.0;
-        for _ in 0..3 {
-            g.step(button::RIGHT);
-        }
-        assert!(matches!(g.phase, Phase::Cleared { .. }));
+        reach_goal(&mut g);
         let time = g.time;
-        assert_eq!(g.metres(), 1000);
-        assert_eq!(g.record, Record { metres: 1000, frames: time });
-        for _ in 0..OVER_WAIT_FRAMES {
-            g.step(0);
-        }
+        let length = ((g.world.goal_x - g.world.start_feet.0) / hud::PX_PER_M).round() as u32;
+        assert_eq!(g.metres(), length);
+        assert_eq!(g.record, Record { metres: length, frames: time });
+        assert_eq!(g.panel(), Some(Panel::Cleared(g.record)));
+        wait_out(&mut g);
         assert_eq!(g.time, time, "the clock stops");
+    }
+
+    #[test]
+    fn start_is_asked_for_only_when_it_would_go_on() {
+        let mut g = Game::new();
+        assert!(g.waits_for_start(), "on the title");
+        g.step(button::START);
+        g.step(0);
+        assert!(!g.waits_for_start(), "counting");
+        skip_count(&mut g, 0);
+        assert!(!g.waits_for_start(), "running");
+        reach_goal(&mut g);
+        assert!(!g.waits_for_start(), "the clear shows a while first");
+        wait_out(&mut g);
+        assert!(g.waits_for_start(), "then asks for Start");
+        g.step(button::START);
+        assert_eq!(g.countdown_number(), Some(3), "and Start goes on");
+    }
+
+    #[test]
+    fn start_after_a_stage_clear_counts_down_on_the_next_stage_with_the_lives_left() {
+        let mut g = started();
+        fall_to_death(&mut g);
+        g.step(0);
+        skip_count(&mut g, 0);
+        let first_goal = g.world.goal_x;
+        clear_stage(&mut g);
         g.step(button::START);
         assert!(!g.paused);
+        assert_eq!(g.countdown_number(), Some(3), "counting down");
+        assert_eq!(g.stage, 1);
+        let second_goal = g.world.goal_x;
+        assert_ne!(second_goal, first_goal, "on the next stage");
+        assert_eq!((g.player.x, g.player.y), g.world.start_feet);
+        assert_eq!(g.lives, LIVES - 1);
+        assert_eq!((g.metres(), g.time, g.record), (0, 0, Record::default()));
+        skip_count(&mut g, 0);
+        fall_to_death(&mut g);
+        g.step(0);
+        assert_eq!((g.stage, g.world.goal_x), (1, second_goal), "a fall starts this stage again");
+    }
+
+    #[test]
+    fn the_last_clear_shows_every_stage_timed_together_and_start_goes_back_to_the_title() {
+        let mut g = started();
+        let mut times = [0; STAGES];
+        for (stage, time) in times.iter_mut().enumerate() {
+            clear_stage(&mut g);
+            *time = g.time;
+            if stage + 1 < STAGES {
+                g.step(button::START);
+                skip_count(&mut g, 0);
+            }
+        }
+        assert_eq!(g.panel(), Some(Panel::AllCleared { stage_frames: times }));
+        g.step(button::START);
         assert_eq!(g.phase, Phase::Title, "back to the title");
+        assert_eq!((g.stage, g.lives), (0, LIVES));
+        assert_eq!(g.world.goal_x, World::course(0).goal_x, "from the first stage");
     }
 
     #[test]

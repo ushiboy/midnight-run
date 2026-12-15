@@ -1,0 +1,23 @@
+// Stage 3: everything mixed, run it without stopping
+
+run 200
+pit
+run 284
+vaults
+run 260
+split-3
+run 300
+gaps-run
+run 240
+pipes-3
+run 320
+step-down
+run 300
+vaults-three
+run 240
+tower-lap
+run 360
+shaft
+
+// The straight to the goal
+run 300

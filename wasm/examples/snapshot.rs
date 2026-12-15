@@ -1,4 +1,4 @@
-use midnight_core::game::{COUNT_STEP_FRAMES, Game, Mode, Phase, Record};
+use midnight_core::game::{COUNT_STEP_FRAMES, Game, Mode, OVER_WAIT_FRAMES, Phase, Record};
 use midnight_core::player::{Grip, HANG_DEPTH, State};
 use midnight_core::render::{SCREEN_H, SCREEN_W};
 
@@ -33,13 +33,11 @@ fn main() {
                 game.best_x = game.world.start_feet.0 + num(args.next()) * midnight_core::hud::PX_PER_M;
                 game.lives = num(args.next()) as u8;
             }
-            "--over" => {
-                game.phase = Phase::Over { frames: 0 };
-                game.record = Record { metres: game.metres(), frames: game.time };
-            }
+            "--stage" => game.enter_stage(num(args.next()) as usize - 1),
+            "--over" => game.phase = Phase::Over { frames: OVER_WAIT_FRAMES },
             "--count" => game.phase = Phase::Countdown { frames_left: num(args.next()) as u32 * COUNT_STEP_FRAMES },
             "--go" => game.go = 1,
-            "--clear" => game.phase = Phase::Cleared { frames: 0 },
+            "--clear" => game.phase = Phase::Cleared { frames: OVER_WAIT_FRAMES },
             "--title" => game.phase = Phase::Title,
             "--mode" => {
                 let name = args.next().unwrap_or_default().to_uppercase();
@@ -50,6 +48,7 @@ fn main() {
             _ => {}
         }
     }
+    game.record = Record { metres: game.metres(), frames: game.time };
     game.settle_camera();
     game.render();
     let rgba = game.rgba();

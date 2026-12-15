@@ -1,13 +1,14 @@
-use crate::hud::PX_PER_M;
 use crate::world::{FLOOR_Y, Pipe, Rect, World};
 
 mod files {
     include!(concat!(env!("OUT_DIR"), "/course.rs"));
 }
 
-pub const LENGTH_M: f32 = 1000.0;
+pub const STAGES: usize = files::STAGES.len();
 
 pub const CELL: f32 = 8.0;
+
+const PAST_THE_GOAL: f32 = 400.0;
 
 const ROWS: usize = (FLOOR_Y / CELL) as usize;
 
@@ -17,14 +18,16 @@ pub struct Plan {
 }
 
 impl Plan {
-    pub fn course() -> (World, Plan) {
-        let start = (48.0, FLOOR_Y);
-        let goal_x = start.0 + LENGTH_M * PX_PER_M;
-        let mut w = World::flat(goal_x + 400.0);
-        w.start_feet = start;
-        w.goal_x = goal_x;
-        match lay_out(&mut w, files::STAGE, files::SECTIONS) {
-            Ok(plan) => (w, plan),
+    /// Stage `stage` (from 0, below `STAGES`), as the world to run and where
+    /// its sections went.
+    pub fn course(stage: usize) -> (World, Plan) {
+        let mut w = World::flat(f32::INFINITY);
+        match lay_out(&mut w, files::STAGES[stage], files::SECTIONS) {
+            Ok(plan) => {
+                w.width = w.goal_x + PAST_THE_GOAL;
+                w.dig(w.width, f32::INFINITY);
+                (w, plan)
+            }
             Err(e) => panic!("wasm/course/{e}"),
         }
     }
@@ -38,20 +41,20 @@ pub struct PlacedSection {
 }
 
 impl World {
-    pub fn course() -> World {
-        Plan::course().0
+    pub fn course(stage: usize) -> World {
+        Plan::course(stage).0
     }
 }
 
-fn lay_out(w: &mut World, stage: &str, sections: &[(&str, &str)]) -> Result<Plan, String> {
+fn lay_out(w: &mut World, (stage, text): (&str, &str), sections: &[(&str, &str)]) -> Result<Plan, String> {
     let mut x = 0.0;
     let mut plan = Plan::default();
-    for (i, line) in stage.lines().enumerate() {
+    for (i, line) in text.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() || line.starts_with("//") {
             continue;
         }
-        let at = |e: String| format!("stage.txt:{}: {e}", i + 1);
+        let at = |e: String| format!("stages/{stage}.txt:{}: {e}", i + 1);
         if let Some(n) = line.strip_prefix("run ") {
             x += n.trim().parse::<f32>().map_err(|_| at(format!("not a length: {n}")))?;
         } else {
@@ -61,6 +64,7 @@ fn lay_out(w: &mut World, stage: &str, sections: &[(&str, &str)]) -> Result<Plan
             x += width;
         }
     }
+    w.goal_x = x;
     Ok(plan)
 }
 
@@ -301,6 +305,14 @@ mod tests {
         }
     }
 
+    fn stages() -> impl Iterator<Item = (World, Plan)> {
+        (0..STAGES).map(Plan::course)
+    }
+
+    fn first_stage_with(has: impl Fn(&World) -> bool) -> World {
+        stages().map(|(w, _)| w).find(|w| has(w)).expect("a stage with it")
+    }
+
     fn drive(p: &mut Player, w: &World, bot: &mut Bot, frames: usize, mut with: impl FnMut(&Player, u16) -> u16, done: impl Fn(&Player) -> bool) -> bool {
         for _ in 0..frames {
             let b = with(p, bot.buttons(p, w));
@@ -377,14 +389,26 @@ mod tests {
         assert_eq!(section(&mut w, 0.0, "// x\n #x\n===\n"), Err("2:3: unknown 'x' (# solid, P pipe, space or . nothing)".into()));
         assert_eq!(section(&mut w, 0.0, "####\n==\n"), Err("1:3: past the end of the floor".into()));
         let sections = [("a", "#\n=\n")];
-        assert!(lay_out(&mut w, "// x\nrun 8\na\n", &sections).is_ok_and(|p| p.sections == [PlacedSection { name: "a".into(), x: 8.0, width: CELL }]));
-        assert_eq!(lay_out(&mut w, "a\nrun x\n", &sections), Err("stage.txt:2: not a length: x".into()));
-        assert_eq!(lay_out(&mut w, "// b\nb\n", &sections), Err("stage.txt:2: no section b".into()));
+        assert!(lay_out(&mut w, ("1", "// x\nrun 8\na\n"), &sections).is_ok_and(|p| p.sections == [PlacedSection { name: "a".into(), x: 8.0, width: CELL }]));
+        assert_eq!(lay_out(&mut w, ("2", "a\nrun x\n"), &sections), Err("stages/2.txt:2: not a length: x".into()));
+        assert_eq!(lay_out(&mut w, ("1", "// b\nb\n"), &sections), Err("stages/1.txt:2: no section b".into()));
+    }
+
+    #[test]
+    fn the_goal_is_where_the_stage_ends() {
+        let mut w = World::flat(f32::INFINITY);
+        lay_out(&mut w, ("1", "run 8\na\nrun 16\n"), &[("a", "#\n=\n")]).unwrap();
+        assert_eq!(w.goal_x, 8.0 + CELL + 16.0);
     }
 
     #[test]
     fn every_pit_is_cleared_by_running_and_jumping_without_a_breakfall() {
-        let (w, plan) = Plan::course();
+        for (w, plan) in stages() {
+            pits_in_the_stage_are_cleared(&w, &plan);
+        }
+    }
+
+    fn pits_in_the_stage_are_cleared(w: &World, plan: &Plan) {
         let pit = |x: f32| w.ground_below(x, 0.0).is_infinite();
         let mut runs = Vec::new();
         for PlacedSection { name, x, width } in &plan.sections {
@@ -396,14 +420,14 @@ mod tests {
             }
         }
         for ((sx, sy), to) in runs {
-            let mut p = Player::new(&w, Mode::Hard);
+            let mut p = Player::new(w, Mode::Hard);
             (p.x, p.y) = (sx, sy);
             let mut prev = 0;
             for frame in 0..600 {
                 let ahead = p.x + HALF_W + 8.0;
                 let jump = p.state == State::Ground && pit(ahead) && !pit(p.x);
                 let b = button::RIGHT | if jump && frame % 2 == 0 { button::A } else { 0 };
-                p.update(&w, &Input::new(b, prev));
+                p.update(w, &Input::new(b, prev));
                 prev = b;
                 assert!(p.last_landing != Landing::Fatal, "fell down a pit at {:.0} (from {sx:.0})", p.x);
                 if p.x > to {
@@ -415,35 +439,44 @@ mod tests {
     }
 
     #[test]
-    fn every_section_is_in_the_stage() {
+    fn every_section_is_in_a_stage() {
         for (name, _) in files::SECTIONS {
-            assert!(files::STAGE.lines().any(|l| l.trim() == *name), "sections/{name}.txt is not in stage.txt");
+            assert!(files::STAGES.iter().any(|(_, stage)| stage.lines().any(|l| l.trim() == *name)), "sections/{name}.txt is in no stage");
         }
     }
 
     #[test]
     fn the_floor_runs_to_past_the_goal_broken_only_by_pits() {
-        let w = World::course();
-        let floor: Vec<_> = w.solids.iter().filter(|s| s.y == FLOOR_Y).collect();
-        assert_eq!((floor[0].x, floor[0].y), (0.0, FLOOR_Y));
-        assert!(floor.last().unwrap().right() >= w.width && w.width > w.goal_x);
-        assert_eq!(((w.goal_x - w.start_feet.0) / PX_PER_M).round(), LENGTH_M);
-        let last = w.solids.iter().filter(|s| s.y < FLOOR_Y).map(|s| s.right()).fold(0.0, f32::max);
-        assert!(last < w.goal_x - 100.0 && last > w.goal_x - 400.0, "last obstacle ends {} before the goal", w.goal_x - last);
+        for (w, _) in stages() {
+            let floor: Vec<_> = w.solids.iter().filter(|s| s.y == FLOOR_Y).collect();
+            assert_eq!((floor[0].x, floor[0].y), (0.0, FLOOR_Y));
+            assert!(floor.last().unwrap().right() >= w.width && w.width > w.goal_x);
+            let last = w.solids.iter().filter(|s| s.y < FLOOR_Y).map(|s| s.right()).fold(0.0, f32::max);
+            assert!(last < w.goal_x - 100.0 && last > w.goal_x - 400.0, "last obstacle ends {} before the goal", w.goal_x - last);
+        }
     }
 
     #[test]
-    fn the_course_can_be_run_to_the_goal_without_a_fall() {
-        let w = World::course();
-        let mut p = Player::new(&w, Mode::Hard);
+    fn every_stage_can_be_run_to_the_goal_without_a_fall_and_together_they_use_every_skill() {
+        let mut moves = MoveCounts::default();
+        for (stage, (w, _)) in stages().enumerate() {
+            let frames = run_to_the_goal(&w, &mut moves);
+            println!("stage {} goal in {frames} frames", stage + 1);
+        }
+        println!("{moves:?}");
+        assert!(moves.every_skill_used(), "{moves:?}");
+    }
+
+    fn run_to_the_goal(w: &World, moves: &mut MoveCounts) -> usize {
+        let pipes_before = moves.pipes_caught;
+        let mut p = Player::new(w, Mode::Hard);
         let mut bot = Bot::new();
         let mut last_x = p.x;
         let mut stuck = 0;
-        let mut moves = MoveCounts::default();
         let mut was = p.state;
         for frame in 0..60 * 60 * 15 {
-            let b = bot.buttons(&p, &w);
-            p.update(&w, &Input::new(b, bot.prev));
+            let b = bot.buttons(&p, w);
+            p.update(w, &Input::new(b, bot.prev));
             bot.prev = b;
             if std::env::var("BOT_TRACE").is_ok_and(|v| (p.x - v.parse::<f32>().unwrap()).abs() < 80.0) {
                 println!("{frame} b={b:04x} x={:.1} y={:.1} vx={:.2} vy={:.2} {:?}", p.x, p.y, p.vx, p.vy, p.state);
@@ -460,13 +493,11 @@ mod tests {
             was = p.state;
             assert!(p.last_landing != Landing::Fatal, "fell to death at {}, {} (frame {frame})", p.x, p.y);
             if p.x >= w.goal_x {
-                println!("goal in {frame} frames: {moves:?}");
-                assert!(moves.every_skill_used(), "{moves:?}");
-                assert_eq!(moves.pipes_caught as usize, w.pipes.len());
+                assert_eq!((moves.pipes_caught - pipes_before) as usize, w.pipes.len());
                 let throws = p.moves.iter().filter(|&&m| m == Move::Throw).count();
-                let rows = 1 + w.pipes.windows(2).filter(|b| b[1].x - b[0].x > 200.0).count();
+                let rows = if w.pipes.is_empty() { 0 } else { 1 + w.pipes.windows(2).filter(|b| b[1].x - b[0].x > 200.0).count() };
                 assert_eq!(throws, rows, "throws counted");
-                return;
+                return frame;
             }
             if p.x > last_x + 1.0 {
                 last_x = p.x;
@@ -482,7 +513,7 @@ mod tests {
     #[test]
     #[allow(clippy::needless_range_loop)]
     fn letting_go_of_a_pipe_at_any_time_is_never_fatal_and_only_the_pipes_cross() {
-        let w = World::course();
+        let w = first_stage_with(|w| !w.pipes.is_empty());
         let first = w.pipes[0];
         let far = *w.solids.iter().find(|s| s.x > w.pipes[1].x && s.y < FLOOR_Y).unwrap();
         let mut over = [0; 2];
@@ -530,7 +561,7 @@ mod tests {
 
     #[test]
     fn the_far_roof_past_the_pipes_cannot_be_climbed_from_below() {
-        let w = World::course();
+        let w = first_stage_with(|w| !w.pipes.is_empty());
         let far = *w.solids.iter().find(|s| s.x > w.pipes[1].x && s.y < FLOOR_Y).unwrap();
         for start in [40.0, 80.0, 160.0, 300.0] {
             for at in 0..40 {
@@ -554,7 +585,7 @@ mod tests {
 
     #[test]
     fn after_missing_the_pipes_the_roof_before_them_can_be_climbed_back_onto() {
-        let w = World::course();
+        let w = first_stage_with(|w| !w.pipes.is_empty());
         let first = w.pipes[0];
         let roof = *w.solids.iter().find(|s| s.h == 72.0 && s.right() < first.x && s.right() > first.x - 200.0).unwrap();
         let mut p = Player::new(&w, Mode::Hard);
@@ -577,21 +608,24 @@ mod tests {
 
     #[test]
     fn both_ways_through_a_split_are_open_and_above_is_faster() {
-        let w = World::course();
-        let all = splits(&w);
-        assert!(!all.is_empty());
-        for &sp in &all {
-            let (above, below) = (through_split(&w, sp, false), through_split(&w, sp, true));
-            let run_up_frames = (ABOVE_RUN_UP / MAX_RUN).ceil() as usize;
-            assert!(above + ABOVE_MIN_LEAD_FRAMES < below + run_up_frames, "above {above} frames, below {below}");
-            println!("split at {}: above {above}, below {below} frames", sp.0);
+        let mut seen = 0;
+        for (w, _) in stages() {
+            for sp in splits(&w) {
+                let (above, below) = (through_split(&w, sp, false), through_split(&w, sp, true));
+                let run_up_frames = (ABOVE_RUN_UP / MAX_RUN).ceil() as usize;
+                assert!(above + ABOVE_MIN_LEAD_FRAMES < below + run_up_frames, "above {above} frames, below {below}");
+                println!("split at {}: above {above}, below {below} frames", sp.0);
+                seen += 1;
+            }
         }
+        assert!(seen > 0);
     }
 
     #[test]
     fn missing_a_kick_up_the_shaft_is_never_fatal() {
-        let w = World::course();
-        let pillar = *w.solids.iter().find(|s| s.bottom() < FLOOR_Y && s.h > 100.0).unwrap();
+        let is_pillar = |s: &&Rect| s.bottom() < FLOOR_Y && s.h > 100.0;
+        let w = first_stage_with(|w| w.solids.iter().any(|s| is_pillar(&s)));
+        let pillar = *w.solids.iter().find(is_pillar).unwrap();
         let tower = w.solids.iter().find(|s| s.x == pillar.x + 80.0).unwrap();
         for skip in 1..10 {
             let mut p = Player::new(&w, Mode::Hard);
