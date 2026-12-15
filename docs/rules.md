@@ -47,6 +47,6 @@ A successful perfect breakfall, vault, fast climb, or push-over raises [FLOW](fl
 
 ## When you go down
 
-- Going down costs one life, and you restart from the start point. You start with 3 lives, and at 0 it is GAME OVER (`wasm/src/game.rs`)
+- Going down costs one life, and you restart from the start of the stage you are on. You start with 3 lives, and at 0 it is GAME OVER (`wasm/src/game.rs`)
 - Restarts also begin with the 3, 2, 1 countdown ([Screens and game flow](screens.md))
 - Going down exactly by the rules is HARD mode. In NORMAL you don't go down if you breakfall, and in EASY you only freeze even without a breakfall and don't go down ([Screens and game flow](screens.md#modes))

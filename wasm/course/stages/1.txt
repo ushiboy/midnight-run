@@ -1,0 +1,24 @@
+// Stage 1: the basics, one at a time
+
+// The first pit, steps and low walls: jump, jump with a run-up (falling into the pit is instant death)
+run 160
+pit-first
+run 140
+steps
+
+// Climbing walls: grab the edge and climb, breakfall when dropping from a high place
+run 240
+climb
+run 240
+climb-up
+
+// Tall tower: hang from the edge, then drop
+run 260
+tower
+
+// Rooftop gaps: jump from rooftop to rooftop (pits under the gaps)
+run 300
+gaps
+
+// The straight to the goal
+run 300

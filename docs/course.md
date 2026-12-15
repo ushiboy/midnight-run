@@ -1,10 +1,12 @@
-# Stage
+# Stages
 
-The stage's pictures and order live in `wasm/course/` (see [Writing the stage](#writing-the-stage)), and it is assembled in `wasm/src/course.rs`. Tests check that a bot that plays automatically can run to the goal without going down.
+The game is a run of stages, each short enough to clear in under a minute once learned, and each harder than the one before. Their pictures and order live in `wasm/course/` (see [Writing a stage](#writing-a-stage)), and they are assembled in `wasm/src/course.rs`. Tests check that a bot that plays automatically can run every stage to the goal without going down.
 
 ## Goal
 
-The goal gate is 1000m (24px = 1m) from the start; passing through it clears the stage. The time stops, and after about 1 second Start goes back to the title screen.
+Each stage ends at its goal gate (24px = 1m); passing through it clears the stage. The time stops, and after about 1 second Start counts down into the next stage, with the lives left. Clearing the last stage is ALL CLEAR, and Start goes back to the title screen ([Screens and game flow](screens.md#game-over-stage-clear-and-all-clear)).
+
+Going down restarts at the start of the stage you are on, not the first stage.
 
 ## How safety is built
 
@@ -25,24 +27,33 @@ The goal gate is 1000m (24px = 1m) from the start; passing through it clears the
 
 ## Layout
 
-1. The first pit, steps and low walls: jump, jump with a run-up
-2. Climbing walls: grab the edge and ↑, breakfall when dropping off an 80px wall, climb up the steps and breakfall from a high place
-3. Tall tower: hang from the edge with ↓, then drop
-4. Rooftop gaps: jump from rooftop to rooftop (pits under the gaps)
-5. Pipes: swing across two of them to a high rooftop (this can only be crossed by the pipes)
-6. Wall-kick shaft: duck under an overpass, kick off the left and right walls to the top of a tower
-7. From here on, sections that assume you keep running without stopping are mixed together on the way to the goal (a little different each lap)
-   - Long straight: get your speed back (pits along the way)
+Each stage brings in a few new things and then mixes them with what came before. Every stage ends with a 300px (12.5m) straight to the goal.
+
+1. **The basics (about 180m)**
+   - The first pit, steps and low walls: jump, jump with a run-up
+   - Climbing walls: grab the edge and ↑, breakfall when dropping off an 80px wall, climb up the steps and breakfall from a high place
+   - Tall tower: hang from the edge with ↓, then drop
+   - Rooftop gaps: jump from rooftop to rooftop (pits under the gaps)
+2. **Moves that keep momentum (about 210m)**
+   - A tall tower, then four rooftop gaps in a row
+   - Pipes: swing across two of them to a high rooftop (this can only be crossed by the pipes)
+   - Wall-kick shaft: duck under an overpass, kick off the left and right walls to the top of a tower
+   - Long straight: get your speed back (a pit along the way)
    - Run of vaults: low steps lined up at regular intervals, which you clear in rhythm: vault → drop (keep speed with a perfect breakfall) → a few steps → the next vault
+   - Roofs stepping down: keep speed with a perfect breakfall each time you drop
+3. **Everything mixed, without stopping (about 270m)**
+   - A long straight and a run of vaults
    - Split path: the fast upper route, jumping from a low step onto a 64px-high roof (you can pass under it) and leaping the breaks in the roof at top speed; and the slow lower route, going along the floor under the roof and climbing a wall at each break. If you miss a jump up top, the height is one a breakfall saves you from
-   - Rooftop gaps, pipes (cross 3 in a row on the 1st lap, 4 on the 2nd), roofs stepping down (keep speed with a perfect breakfall each time you drop), another run of vaults, a tall tower, a wall-kick shaft
-8. Before the goal: a run of vaults, rooftop gaps, roofs stepping down, a wall. Finally clear a straight pit and two low steps, then a 300px (12.5m) straight to the goal
+   - Rooftop gaps, 3 pipes in a row, roofs stepping down, another run of vaults, a tall tower, a wall-kick shaft
+4. **The harder versions, then the run home (about 350m)**
+   - A long straight, vaults, a longer split path, rooftop gaps, 4 pipes in a row, roofs stepping down, a tall tower
+   - The run home: a run of vaults, rooftop gaps, roofs stepping down, a wall. Finally clear a straight pit and two low steps
 
-## Writing the stage
+## Writing a stage
 
-The stage is designed in text in `wasm/course/`. It is embedded at build time; check the whole thing in the single picture from `pnpm coursemap` (you can point at places by section number), and check with `pnpm test` that the bot can run it to the end.
+Stages are designed in text in `wasm/course/`. They are embedded at build time; check each one in the pictures from `pnpm coursemap` (one per stage; you can point at places by section number), and check with `pnpm test` that the bot can run every stage to the end.
 
-- `stage.txt` the order from left to right. `run 300` is 300px of empty floor; every other line is a section name (`sections/NAME.txt`). The same section may be used any number of times. Lines starting with `//` are notes
+- `stages/N.txt` one stage, in play order by number (`1.txt`, `2.txt`, …). Adding a file adds a stage. It is the order from left to right: `run 300` is 300px of empty floor; every other line is a section name (`sections/NAME.txt`). The same section may be used any number of times, in any stage. The goal is where the last line ends, so end with the straight to the goal (`run 300`). Lines starting with `//` are notes
 - `sections/*.txt` a picture of a section. One character is 8px square
   - The bottom row of `=` is the floor, and its length is the section's width. Spaces in the floor row are pits (falling in is instant death). For a section that is only a pit, enclose both ends with `=`, like `=      =`
   - `#` is a platform, `P` is the mouth of a pipe (you grab the center of the character), and a space or `.` is nothing

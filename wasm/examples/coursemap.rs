@@ -1,4 +1,4 @@
-use midnight_core::course::Plan;
+use midnight_core::course::{Plan, STAGES};
 use midnight_core::hud::{PX_PER_M, glyph};
 use midnight_core::world::FLOOR_Y;
 
@@ -56,7 +56,15 @@ fn main() {
             scale = args.next().and_then(|s| s.parse().ok()).unwrap_or(2);
         }
     }
-    let (w, plan) = Plan::course();
+    for stage in 0..STAGES {
+        let path = format!("{}/target/coursemap-{}.png", env!("CARGO_MANIFEST_DIR"), stage + 1);
+        std::fs::write(&path, map(stage, scale)).unwrap();
+        println!("{path}");
+    }
+}
+
+fn map(stage: usize, scale: usize) -> Vec<u8> {
+    let (w, plan) = Plan::course(stage);
     let rows = (w.width / ROW_W).ceil() as usize;
     let iw = (ROW_W / SHRINK) as usize + 8;
     let mut m = Map { w: iw, h: rows * ROW_H, rgb: BG.repeat(iw * rows * ROW_H) };
@@ -146,7 +154,5 @@ fn main() {
             out[(y * sw + x) * 3..][..3].copy_from_slice(&m.rgb[((y / scale) * m.w + x / scale) * 3..][..3]);
         }
     }
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/target/coursemap.png");
-    std::fs::write(path, png::png(sw, sh, &out)).unwrap();
-    println!("{path}");
+    png::png(sw, sh, &out)
 }

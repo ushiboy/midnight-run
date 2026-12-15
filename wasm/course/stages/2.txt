@@ -1,0 +1,26 @@
+// Stage 2: the moves that keep momentum
+
+// Tall tower, then four rooftop gaps in a row
+run 200
+tower-low
+run 280
+gaps-four
+
+// Pipes: swing across to a high rooftop
+run 300
+pipes
+
+// Wall-kick shaft: duck under the overpass, kick off the walls to the top of the tower
+run 360
+shaft
+
+// A long straight with a pit, then a run of vaults and roofs stepping down
+run 300
+pit
+run 284
+vaults
+run 320
+step-down
+
+// The straight to the goal
+run 300

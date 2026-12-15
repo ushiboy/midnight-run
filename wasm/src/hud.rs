@@ -1,5 +1,6 @@
+use crate::course::STAGES;
 use crate::game::Record;
-use crate::render::{PLAYER_PAL, Rgb, SCREEN_W, Screen, to_snes15};
+use crate::render::{PLAYER_PAL, Rgb, SCREEN_H, SCREEN_W, Screen, to_snes15};
 
 pub const SNES_NTSC_FPS: f32 = 60.0988;
 pub const PX_PER_M: f32 = 24.0;
@@ -29,21 +30,31 @@ const GOAL_HEIGHT: i32 = 84;
 const GOAL_HALF_WIDTH: i32 = 30;
 
 const TOP: i32 = 6;
+const PANEL_ROW_H: i32 = 12;
+const PANEL_PAD: i32 = 8;
 
 pub struct Hud {
     pub frames: u32,
     pub metres: u32,
     pub lives: u8,
-    pub game_over: Option<Record>,
+    pub stage: usize,
+    pub panel: Option<Panel>,
     pub countdown_number: Option<u32>,
-    pub cleared_time: Option<u32>,
     pub mode: &'static str,
-    pub title_frame: Option<u32>,
+    pub push_start_frame: Option<u32>,
     pub paused: bool,
     pub go: bool,
     pub flow: u32,
     pub flow_flash: bool,
     pub best_flow: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Panel {
+    Title,
+    Over(Record),
+    Cleared(Record),
+    AllCleared { stage_frames: [u32; STAGES] },
 }
 
 pub fn glyph(c: char) -> [u8; 7] {
@@ -118,23 +129,20 @@ pub fn goal_before_runner(screen: &mut Screen, line_x: i32, ground: i32) {
 
 pub fn draw(screen: &mut Screen, hud: &Hud) {
     let mid = SCREEN_W as i32 / 2;
-    if let Some(frame) = hud.title_frame {
-        big_text(screen, mid, 44, "MIDNIGHT", VALUE, 3);
-        big_text(screen, mid, 74, "RUN", GO, 3);
-        for (i, name) in crate::game::Mode::TITLE_MENU.map(|m| m.name()).into_iter().enumerate() {
-            let y = 116 + i as i32 * 14;
-            let x = mid - 20;
-            let on = name == hud.mode;
-            if on {
-                text(screen, x - 12, y, ">", GO);
-            }
-            text(screen, x, y, name, if on { GO } else { LABEL });
+    let stage_name = |n: usize| format!("STAGE {n}");
+    let stage_record = |r: Record| vec![(stage_name(hud.stage), LABEL), (format!("{}m {}", r.metres.min(99999), format_time(r.frames)), VALUE)];
+    let timed = |label: &str, frames: u32| format!("{label:<9}{}", format_time(frames));
+    let shown = match hud.panel {
+        Some(Panel::Title) => return title(screen, hud),
+        Some(Panel::Over(r)) => Some(("GAME OVER", TITLE, stage_record(r))),
+        Some(Panel::Cleared(r)) => Some(("STAGE CLEAR", GO, stage_record(r))),
+        Some(Panel::AllCleared { stage_frames }) => {
+            let mut body: Vec<_> = stage_frames.iter().enumerate().map(|(i, &f)| (timed(&stage_name(i + 1), f), VALUE)).collect();
+            body.push((timed("TOTAL", stage_frames.iter().sum()), GO));
+            Some(("ALL CLEAR", GO, body))
         }
-        if frame % 60 < 40 {
-            text_centred(screen, mid, 160, "PUSH START", VALUE);
-        }
-        return;
-    }
+        None => None,
+    };
     let time = format_time(hud.frames);
     text(screen, 8, TOP, "TIME", LABEL);
     text(screen, 8 + 5 * ADVANCE, TOP, &time, VALUE);
@@ -154,10 +162,14 @@ pub fn draw(screen: &mut Screen, hud: &Hud) {
         text(screen, 8 + 5 * ADVANCE, TOP + 11, &n, if hud.flow_flash { VALUE } else { GO });
     }
 
-    if let Some(record) = hud.game_over {
-        panel(screen, "GAME OVER", TITLE, record.metres, record.frames, hud.best_flow, hud.mode);
-    } else if let Some(frames) = hud.cleared_time {
-        panel(screen, "STAGE CLEAR", GO, hud.metres, frames, hud.best_flow, hud.mode);
+    if let Some((head, colour, body)) = shown {
+        let blank = (String::new(), LABEL);
+        let rows: Vec<_> = [(head.to_string(), colour), blank.clone()]
+            .into_iter()
+            .chain(body)
+            .chain([blank, (format!("MAX FLOW x{}", hud.best_flow), GO), (format!("{} MODE", hud.mode), LABEL)])
+            .collect();
+        panel(screen, &rows, hud.push_start_frame);
     }
 
     if hud.paused {
@@ -166,6 +178,7 @@ pub fn draw(screen: &mut Screen, hud: &Hud) {
         return;
     }
     if let Some(n) = hud.countdown_number {
+        text_centred(screen, mid, 58, &stage_name(hud.stage), LABEL);
         big_text(screen, mid, 76, &n.to_string(), VALUE, 4);
     } else if hud.go {
         big_text(screen, mid, 80, "GO!", GO, 3);
@@ -183,6 +196,22 @@ pub fn text(screen: &mut Screen, x: i32, y: i32, s: &str, c: Rgb) {
 pub fn format_time(frames: u32) -> String {
     let cs = ((frames as f32 * 100.0 / SNES_NTSC_FPS) as u32).min(9 * 6000 + 5999);
     format!("{}'{:02}\"{:02}", cs / 6000, cs / 100 % 60, cs % 100)
+}
+
+fn title(screen: &mut Screen, hud: &Hud) {
+    let mid = SCREEN_W as i32 / 2;
+    big_text(screen, mid, 44, "MIDNIGHT", VALUE, 3);
+    big_text(screen, mid, 74, "RUN", GO, 3);
+    for (i, name) in crate::game::Mode::TITLE_MENU.map(|m| m.name()).into_iter().enumerate() {
+        let y = 116 + i as i32 * 14;
+        let x = mid - 20;
+        let on = name == hud.mode;
+        if on {
+            text(screen, x - 12, y, ">", GO);
+        }
+        text(screen, x, y, name, if on { GO } else { LABEL });
+    }
+    push_start(screen, 160, hud.push_start_frame);
 }
 
 fn text_centred(screen: &mut Screen, cx: i32, y: i32, s: &str, c: Rgb) {
@@ -224,17 +253,20 @@ fn life_icon(screen: &mut Screen, x: i32, y: i32) {
     }
 }
 
-fn panel(screen: &mut Screen, title: &str, colour: Rgb, metres: u32, frames: u32, best_flow: u32, mode: &str) {
-    let centred = |s: &str| (SCREEN_W as i32 - text_width(s)) / 2;
-    framed_box(screen, 64, 62, SCREEN_W as i32 - 128, 92);
-    text(screen, centred(title), 74, title, colour);
-    text(screen, centred("RECORD"), 94, "RECORD", LABEL);
-    let value = format!("{}m {}", metres.min(99999), format_time(frames));
-    text(screen, centred(&value), 106, &value, VALUE);
-    let flow = format!("MAX FLOW x{best_flow}");
-    text(screen, centred(&flow), 122, &flow, GO);
-    let mode = format!("{mode} MODE");
-    text(screen, centred(&mode), 138, &mode, LABEL);
+fn panel(screen: &mut Screen, rows: &[(String, Rgb)], push_start_frame: Option<u32>) {
+    let h = rows.len() as i32 * PANEL_ROW_H + 2 * PANEL_PAD;
+    let top = (SCREEN_H as i32 - h) / 2;
+    framed_box(screen, 64, top, SCREEN_W as i32 - 128, h);
+    for (i, (s, c)) in rows.iter().enumerate() {
+        text_centred(screen, SCREEN_W as i32 / 2, top + PANEL_PAD + 2 + i as i32 * PANEL_ROW_H, s, *c);
+    }
+    push_start(screen, top + h + PANEL_PAD, push_start_frame);
+}
+
+fn push_start(screen: &mut Screen, y: i32, frame: Option<u32>) {
+    if frame.is_some_and(|f| f % 60 < 40) {
+        text_centred(screen, SCREEN_W as i32 / 2, y, "PUSH START", VALUE);
+    }
 }
 
 fn framed_box(screen: &mut Screen, x: i32, y: i32, w: i32, h: i32) {
