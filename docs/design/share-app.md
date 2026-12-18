@@ -140,7 +140,7 @@ Reads `appUrl()`, `shareWay()` and `useTranslations('share')`. Renders, top to b
 5. a toggle button `share.showQr` / `share.hideQr`; when open, the QR (§3.4) with `share.qrNote` under it
 6. `share.inAppNote`: the in-app browser note, always shown (it is for the sharer too: "if your friend opened it in LINE…")
 
-State: `outcome: ShareOutcome | null` and `qrOpen: boolean` (two independent things, so two `useState`s, not one enum).
+State: `outcome: ShareOutcome | 'sharing' | null` and `qrOpen: boolean` (two independent things, so two `useState`s, not one enum). The click handler sets `'sharing'` and then calls `shareApp` with no `await` before it; the button is `disabled` while `outcome` is `'sharing'`, since a second `navigator.share()` during a pending one rejects with `InvalidStateError`, which `shareApp` would treat as a failure and copy instead.
 
 `ShareTarget` = `{ title: 'Midnight Run', text: t('text'), url: appUrl() }`. The message text itself carries the in-app browser hint (§3.3), since the share sheet may send only text + URL.
 
@@ -170,7 +170,7 @@ export type Layout = 'touch' | 'desk';   // in App.tsx, matching the CSS classes
   ```
 
   Dark on white regardless of the dark modal (scanners need it). About 180 CSS px square, centred
-- Encode once per mount (`useMemo` on the URL); only when the toggle is open
+- Encode with `useMemo` while the toggle is open; closing drops the matrix and reopening encodes it again (negligible cost)
 
 ### 3.5 Library choice and safety check
 
