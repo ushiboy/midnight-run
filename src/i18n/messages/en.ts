@@ -26,6 +26,20 @@ const en: typeof ja = {
     action: 'Install',
     close: 'Close',
   },
+  share: {
+    title: 'Tell a friend',
+    text: 'Midnight Run is a parkour action game in a city at night. If it opens inside an app like LINE, reopen it in Safari or Chrome and add it to your home screen to play it as an app, even offline.',
+    sheet: 'Share',
+    copy: 'Copy link',
+    copied: 'Link copied',
+    failed: "Couldn't share. Press and hold the address above to copy it",
+    showQr: 'Show QR code',
+    hideQr: 'Hide QR code',
+    qrLabel: 'QR code for the Midnight Run address',
+    qrNote: "Let your friend scan it with their phone's camera",
+    inAppNote:
+      "Opened inside an app like LINE, it can't be installed. Tell your friend to reopen it in Safari or Chrome",
+  },
   sound: {
     on: 'SOUND ON',
     off: 'SOUND OFF',

@@ -25,6 +25,7 @@
     "icons": "cargo run -q --profile tools --manifest-path wasm/Cargo.toml --example icons && node scripts/png-deflate.ts public/icon-192.png public/icon-512.png public/icon-maskable-512.png public/apple-touch-icon.png"
   },
   "dependencies": {
+    "qr": "0.7.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "use-intl": "^4.15.1"

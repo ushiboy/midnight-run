@@ -3,15 +3,17 @@ import { createPortal } from 'react-dom';
 import { useTranslations } from 'use-intl';
 import type { InstallWay } from '../game/install';
 import { CONTROLS } from './controls';
+import type { Layout } from './layout';
+import { ShareApp } from './ShareApp';
 
 interface Props {
-  showKeys?: boolean;
+  layout: Layout;
   initialSkipOnStart?: boolean;
   install?: { way: InstallWay; onInstall: () => void };
   onClose: (skipOnStart: boolean) => void;
 }
 
-export function ControlsHelp({ showKeys = false, initialSkipOnStart = false, install, onClose }: Props) {
+export function ControlsHelp({ layout, initialSkipOnStart = false, install, onClose }: Props) {
   const t = useTranslations();
   const [skip, setSkip] = useState(initialSkipOnStart);
   const titleId = useId();
@@ -33,7 +35,7 @@ export function ControlsHelp({ showKeys = false, initialSkipOnStart = false, ins
   return createPortal(
     <div className="modal-backdrop">
       <div
-        className={`modal${showKeys ? ' modal-keyboard' : ''}`}
+        className={`modal${layout === 'desk' ? ' modal-keyboard' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -44,7 +46,7 @@ export function ControlsHelp({ showKeys = false, initialSkipOnStart = false, ins
             <div key={button}>
               <dt>{button === 'dpad' ? t('controls.dpad') : button}</dt>
               <dd>
-                {showKeys && (
+                {layout === 'desk' && (
                   <span className="keys">{'translated' in keys ? t(`controls.${keys.translated}`) : keys.literal}</span>
                 )}
                 {t(`controls.roles.${role}`)}
@@ -60,6 +62,7 @@ export function ControlsHelp({ showKeys = false, initialSkipOnStart = false, ins
             {t('install.title')}
           </button>
         )}
+        {layout === 'touch' && <ShareApp />}
         <div className="modal-actions">
           <label className="row">
             <input type="checkbox" checked={skip} onChange={(e) => setSkip(e.target.checked)} />

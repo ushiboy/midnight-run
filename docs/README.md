@@ -15,3 +15,4 @@ The development steps are in the repository's [README.md](../README.md).
 | [Stages](course.md) | The stages in order, their layout, writing a stage, and the danger-edge markers |
 | [Screens and game flow](screens.md) | Title, modes, countdown, pause, the display at the top of the screen, GAME OVER, STAGE CLEAR and ALL CLEAR |
 | [Sound effects](sound.md) | The kinds of sound effects and when they play |
+| [Page UI](page.md) | Layouts, help, installation, sharing, and sound controls |

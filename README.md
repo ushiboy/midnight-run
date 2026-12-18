@@ -11,6 +11,8 @@ A side-scrolling action game about free-running through a city at night. Keep ru
 
 The game's concept, controls and full specification live in [docs/](docs/README.md). This file covers only what you need to develop it.
 
+The page UI specification, including sharing, is in [docs/page.md](docs/page.md).
+
 ## Requirements
 
 - [mise](https://mise.jdx.dev/) and [rustup](https://rustup.rs/)
@@ -45,6 +47,7 @@ pnpm lint            # clippy, Biome's linter, tsc -b
 
 - **Debugging**: add `?debug=true` to the URL (e.g. `http://localhost:5173/?debug=true`) to show, under the screen on PC, the state, speed, fall height, last fall and breakfall.
 - **Touch layout**: devices with `pointer: coarse` get the virtual gamepad. To open the dev server from a phone on the same LAN, start it with `pnpm dev --host`.
+- **Sharing**: browser sharing and clipboard access require a secure context; check on the deployed HTTPS site or through an HTTPS tunnel. On plain LAN HTTP, the URL and QR remain available.
 - **Link previews**: `index.html` carries the Open Graph tags (title, description, `og-image.png`). They need absolute URLs, so `scripts/siteUrl.ts` (a Vite plugin) writes `SITE_URL` in place of `__SITE_URL__`; the deploy workflow sets it. To check a build locally: `SITE_URL=https://example.com/midnight-run BASE_PATH=/midnight-run/ pnpm build`, then read `dist/index.html`. `public/og-image.png` (1200×630) is the `pnpm snapshot --scale 1` screen cropped to 240×126 from (0, 98) and scaled up ×5.
 - **PWA**: the dev server (`pnpm dev`) doesn't register the service worker, so check installing and offline play with `pnpm build` followed by `pnpm preview`. The manifest is `public/manifest.webmanifest`. The page's own install banner (`src/components/InstallBanner.tsx`, `src/game/install.ts`) shows when the browser sends `beforeinstallprompt`, which Chrome does only for an installable page (so not on the dev server), or with the steps on iOS. The service worker comes from `scripts/service-worker.js`: during `vite build`, `scripts/pwa.ts` (a Vite plugin) writes in the list of the page's and build's files to make `dist/sw.js`.
 
