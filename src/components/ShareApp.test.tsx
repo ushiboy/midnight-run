@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n/I18nProvider';
 import { ShareApp } from './ShareApp';
@@ -74,6 +74,17 @@ describe('ShareApp', () => {
       text: expect.stringContaining('Midnight Run is a parkour action game'),
       url: 'https://example.com/game/',
     });
+  });
+
+  it('disables the button while the share sheet is open', async () => {
+    let settle = () => {};
+    stubNavigator({ share: vi.fn(() => new Promise<void>((resolve) => (settle = resolve))) });
+    renderShare();
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Share' });
+    fireEvent.click(button);
+    expect(button.disabled).toBe(true);
+    await act(async () => settle());
+    expect(button.disabled).toBe(false);
   });
 
   it('reports that the link was copied', async () => {

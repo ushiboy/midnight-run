@@ -7,7 +7,7 @@ export function ShareApp() {
   const t = useTranslations('share');
   const url = appUrl();
   const way = shareWay();
-  const [outcome, setOutcome] = useState<ShareOutcome | null>(null);
+  const [outcome, setOutcome] = useState<ShareOutcome | 'sharing' | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const modules = useMemo(() => (qrOpen ? encodeQR(url, 'raw', { ecc: 'medium', border: 4 }) : null), [qrOpen, url]);
   const status = outcome === 'copied' ? t('copied') : outcome === 'failed' ? t('failed') : '';
@@ -20,7 +20,11 @@ export function ShareApp() {
         <button
           type="button"
           className="modal-install"
-          onClick={async () => setOutcome(await shareApp({ title: 'Midnight Run', text: t('text'), url }))}
+          disabled={outcome === 'sharing'}
+          onClick={async () => {
+            setOutcome('sharing');
+            setOutcome(await shareApp({ title: 'Midnight Run', text: t('text'), url }));
+          }}
         >
           {t(way)}
         </button>
