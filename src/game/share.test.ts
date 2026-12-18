@@ -2,11 +2,21 @@ import { describe, expect, it, vi } from 'vitest';
 import { appUrl, qrPath, shareApp, shareWay } from './share';
 
 describe('appUrl', () => {
-  it('resolves the page URL without its query or hash', () => {
+  const docWith = (ogUrl: string, baseURI: string) => {
     const doc = document.implementation.createHTMLDocument();
-    doc.head.innerHTML = '<meta property="og:url" content="/">';
-    Object.defineProperty(doc, 'baseURI', { value: 'http://localhost:5173/?debug=true#x' });
-    expect(appUrl(doc)).toBe('http://localhost:5173/');
+    doc.head.innerHTML = `<meta property="og:url" content="${ogUrl}">`;
+    Object.defineProperty(doc, 'baseURI', { value: baseURI });
+    return doc;
+  };
+
+  it('returns an absolute og:url as is', () => {
+    expect(appUrl(docWith('https://example.com/midnight-run/', 'http://localhost:5173/'))).toBe(
+      'https://example.com/midnight-run/',
+    );
+  });
+
+  it('resolves the page URL without its query or hash', () => {
+    expect(appUrl(docWith('/', 'http://localhost:5173/?debug=true#x'))).toBe('http://localhost:5173/');
   });
 });
 
@@ -36,11 +46,36 @@ describe('sharing', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     expect(
       await shareApp(target, {
-        share: vi.fn().mockRejectedValue(Error()),
+        share: vi.fn().mockRejectedValue(new DOMException('', 'NotAllowedError')),
         clipboard: { writeText },
       } as unknown as Navigator),
     ).toBe('copied');
     expect(writeText).toHaveBeenCalledWith(target.url);
+  });
+
+  it('copies instead when the share sheet refuses the data', async () => {
+    const share = vi.fn();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    expect(
+      await shareApp(target, { share, canShare: () => false, clipboard: { writeText } } as unknown as Navigator),
+    ).toBe('copied');
+    expect(share).not.toHaveBeenCalled();
+    expect(writeText).toHaveBeenCalledWith(target.url);
+  });
+
+  it('copies the URL when there is no share sheet', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    expect(await shareApp(target, { clipboard: { writeText } } as unknown as Navigator)).toBe('copied');
+    expect(writeText).toHaveBeenCalledWith(target.url);
+  });
+
+  it('fails when copying is refused', async () => {
+    const writeText = vi.fn().mockRejectedValue(new DOMException('', 'NotAllowedError'));
+    expect(await shareApp(target, { clipboard: { writeText } } as unknown as Navigator)).toBe('failed');
+  });
+
+  it('fails when the browser can neither share nor copy', async () => {
+    expect(await shareApp(target, {} as Navigator)).toBe('failed');
   });
 });
 
@@ -52,5 +87,14 @@ describe('qrPath', () => {
         [false, true],
       ]),
     ).toBe('M0 0h1v1h-1zM1 1h1v1h-1z');
+  });
+
+  it('draws nothing for an all-light matrix', () => {
+    expect(
+      qrPath([
+        [false, false],
+        [false, false],
+      ]),
+    ).toBe('');
   });
 });
