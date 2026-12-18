@@ -24,11 +24,16 @@ export function shareWay(nav: Navigator = navigator): ShareWay | null {
   return null;
 }
 
+/**
+ * Opens the OS share sheet, or copies the URL where there is none or the sheet fails.
+ * Must be called directly from a user gesture, before any other `await`: Safari drops
+ * the user activation that `navigator.share` and clipboard writes need after one.
+ */
 export async function shareApp(target: ShareTarget, nav: Navigator = navigator): Promise<ShareOutcome> {
   const browser = nav as ShareNavigator;
   if (shareWay(nav) === 'sheet' && browser.canShare?.(target) !== false) {
     try {
-      await browser.share?.call(browser, target);
+      await browser.share?.(target);
       return 'shared';
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';

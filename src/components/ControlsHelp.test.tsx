@@ -1,11 +1,13 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n/I18nProvider';
 import { ControlsHelp } from './ControlsHelp';
 
 describe('ControlsHelp', () => {
+  beforeEach(() => {
+    document.head.innerHTML = '<meta property="og:url" content="https://example.com/">';
+  });
   afterEach(cleanup);
-  document.head.innerHTML = '<meta property="og:url" content="https://example.com/">';
   it('shows key names in the desk layout and hides them in the touch layout', () => {
     const onClose = vi.fn();
     const renderHelp = (layout: 'desk' | 'touch') =>

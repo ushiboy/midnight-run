@@ -17,19 +17,21 @@ export function ShareApp() {
       <h3>{t('title')}</h3>
       <p className="share-url">{url}</p>
       {way && (
-        <button
-          type="button"
-          className="modal-install"
-          disabled={outcome === 'sharing'}
-          onClick={async () => {
-            setOutcome('sharing');
-            setOutcome(await shareApp({ title: 'Midnight Run', text: t('text'), url }));
-          }}
-        >
-          {t(way)}
-        </button>
+        <>
+          <button
+            type="button"
+            className="modal-install"
+            disabled={outcome === 'sharing'}
+            onClick={async () => {
+              setOutcome('sharing');
+              setOutcome(await shareApp({ title: 'Midnight Run', text: t('text'), url }));
+            }}
+          >
+            {t(way)}
+          </button>
+          <p aria-live="polite">{status}</p>
+        </>
       )}
-      <p aria-live="polite">{status}</p>
       <button type="button" className="modal-install" onClick={() => setQrOpen(!qrOpen)}>
         {t(qrOpen ? 'hideQr' : 'showQr')}
       </button>
