@@ -30,12 +30,14 @@ export interface GameCore {
   frame(): ImageData;
   status(): CoreStatus;
   takeSounds(): SoundCue[];
+  /** The save to keep, once, after a stage is cleared in a new best time. */
+  takeSave(): string | undefined;
   dispose(): void;
 }
 
-export async function loadGameCore(): Promise<GameCore> {
+export async function loadGameCore(save: string | null): Promise<GameCore> {
   const wasm = await init();
-  const handle = new GameHandle();
+  const handle = new GameHandle(save);
   const width = screen_width();
   const height = screen_height();
   const cueLen = sound_cue_len();
@@ -82,6 +84,7 @@ export async function loadGameCore(): Promise<GameCore> {
       }
       return cues;
     },
+    takeSave: () => handle.takeSave(),
     dispose: () => handle.free(),
   };
 }

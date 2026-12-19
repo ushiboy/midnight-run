@@ -1,3 +1,8 @@
+export const STORAGE_KEYS = {
+  save: 'midnight-run.save',
+  muted: 'midnight-run.muted',
+} as const;
+
 export function readStored(key: string): string | null {
   try {
     return localStorage.getItem(key);

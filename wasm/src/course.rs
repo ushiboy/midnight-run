@@ -309,6 +309,13 @@ mod tests {
         (0..STAGES).map(Plan::course)
     }
 
+    #[test]
+    fn every_stage_fits_the_coordinates_a_ghost_keeps() {
+        for (i, (w, _)) in stages().enumerate() {
+            assert!(w.width <= i16::MAX as f32, "stage {} is {} wide", i + 1, w.width);
+        }
+    }
+
     fn first_stage_with(has: impl Fn(&World) -> bool) -> World {
         stages().map(|(w, _)| w).find(|w| has(w)).expect("a stage with it")
     }

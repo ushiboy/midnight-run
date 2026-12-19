@@ -6,7 +6,7 @@ use midnight_core::render::{SCREEN_H, SCREEN_W};
 mod png;
 
 fn main() {
-    let mut game = Game::new();
+    let mut game = Game::new(None);
     game.phase = Phase::Running;
     let mut scale = 3usize;
     let mut args = std::env::args().skip(1);

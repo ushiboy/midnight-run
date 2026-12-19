@@ -1,12 +1,10 @@
 import { Sound } from '../../wasm/pkg/midnight_core.js';
 import { SFX_KINDS, SNES_DSP_RATE, synth, VARIANTS } from './sfx';
-import { readStored, writeStored } from './storage';
+import { readStored, STORAGE_KEYS, writeStored } from './storage';
 
 const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21];
 const BEEPS = new Set([Sound.Count, Sound.Go, Sound.Start]);
 const MASTER_GAIN = 0.6;
-
-const MUTE_KEY = 'midnight-run.muted';
 
 /**
  * Plays the core's sound effects with Web Audio. Browsers only let a page
@@ -18,7 +16,7 @@ export class SoundBoard {
   private master: GainNode | null = null;
   private banks = new Map<Sound, AudioBuffer[]>();
   private last = new Map<Sound, number>();
-  muted = readStored(MUTE_KEY) === '1';
+  muted = readStored(STORAGE_KEYS.muted) === '1';
 
   attach(target: Window): () => void {
     const start = () => this.start();
@@ -54,7 +52,7 @@ export class SoundBoard {
 
   setMuted(muted: boolean) {
     this.muted = muted;
-    writeStored(MUTE_KEY, muted ? '1' : '0');
+    writeStored(STORAGE_KEYS.muted, muted ? '1' : '0');
     if (this.master) this.master.gain.value = masterGain(muted);
   }
 
