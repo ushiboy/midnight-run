@@ -421,6 +421,43 @@ h1 {
   cursor: pointer;
 }
 
+.share-app {
+  margin-top: 14px;
+}
+
+.share-app h3 {
+  margin: 0;
+  color: var(--accent);
+  font-size: 14px;
+}
+
+.share-url {
+  margin: 4px 0;
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
+.share-app > p[aria-live] {
+  min-height: 1.6em;
+  margin: 4px 0;
+}
+
+.share-qr {
+  margin-top: 10px;
+  text-align: center;
+}
+
+.share-qr svg {
+  display: block;
+  width: min(180px, 100%);
+  margin: auto;
+}
+
+.share-qr p {
+  margin: 4px 0;
+  color: var(--dim);
+}
+
 .install-banner {
   position: fixed;
   z-index: 5;
