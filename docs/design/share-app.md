@@ -216,7 +216,7 @@ New `share` namespace in `ja.ts` and `en.ts`:
 | `hideQr` | QR コードを閉じる | Hide QR code |
 | `qrLabel` | Midnight Run の URL の QR コード | QR code for the Midnight Run address |
 | `qrNote` | 友だちのスマホのカメラで読み取ってもらいましょう | Let your friend scan it with their phone's camera |
-| `inAppNote` | LINE などのアプリ内で開くとインストールできません。Safari や Chrome で開き直すよう伝えてください | Opened inside an app like LINE, it can't be installed. Tell your friend to reopen it in Safari or Chrome |
+| `inAppNote` | LINE などのアプリ内で開くとインストールできません。Safari や Chrome で開き直すよう伝えてください。 | Opened inside an app like LINE, it can't be installed. Tell your friend to reopen it in Safari or Chrome. |
 
 The wording is a draft that satisfies R6; the owner may polish it at review without changing the design.
 

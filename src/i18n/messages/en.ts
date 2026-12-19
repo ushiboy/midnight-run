@@ -38,7 +38,7 @@ const en: typeof ja = {
     qrLabel: 'QR code for the Midnight Run address',
     qrNote: "Let your friend scan it with their phone's camera",
     inAppNote:
-      "Opened inside an app like LINE, it can't be installed. Tell your friend to reopen it in Safari or Chrome",
+      "Opened inside an app like LINE, it can't be installed. Tell your friend to reopen it in Safari or Chrome.",
   },
   sound: {
     on: 'SOUND ON',

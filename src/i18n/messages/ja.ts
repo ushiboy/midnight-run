@@ -35,7 +35,7 @@ const ja = {
     hideQr: 'QR コードを閉じる',
     qrLabel: 'Midnight Run の URL の QR コード',
     qrNote: '友だちのスマホのカメラで読み取ってもらいましょう',
-    inAppNote: 'LINE などのアプリ内で開くとインストールできません。Safari や Chrome で開き直すよう伝えてください',
+    inAppNote: 'LINE などのアプリ内で開くとインストールできません。Safari や Chrome で開き直すよう伝えてください。',
   },
   sound: {
     on: 'サウンド ON',
