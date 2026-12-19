@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup
+
+      - name: Check formatting
+        run: pnpm fmt:check
+
+      - name: Build wasm
+        run: pnpm wasm
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Test
+        run: pnpm test
