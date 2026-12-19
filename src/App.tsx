@@ -10,7 +10,7 @@ import { useInstall } from './game/install';
 import { soundBoard } from './game/sound';
 import type { CoreStatus } from './game/wasmCore';
 
-const layout: Layout = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'desk';
+const LAYOUT: Layout = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'desk';
 const DEBUG = new URLSearchParams(window.location.search).get('debug') === 'true';
 
 interface Props {
@@ -44,7 +44,7 @@ export function App({ debug = DEBUG }: Props) {
     <>
       {help && (
         <ControlsHelp
-          layout={layout}
+          layout={LAYOUT}
           initialSkipOnStart={skipHelpOnStart.isSet()}
           install={installWay ? { way: installWay, onInstall: install } : undefined}
           onClose={closeHelp}
@@ -53,7 +53,7 @@ export function App({ debug = DEBUG }: Props) {
       {showInstallBanner && (
         <InstallBanner
           way={installWay}
-          placement={layout === 'touch' ? 'top' : 'bottom'}
+          placement={LAYOUT === 'touch' ? 'top' : 'bottom'}
           onInstall={install}
           onClose={closeBanner}
         />
@@ -61,7 +61,7 @@ export function App({ debug = DEBUG }: Props) {
     </>
   );
 
-  if (layout === 'touch') {
+  if (LAYOUT === 'touch') {
     return (
       <div className="touch-layout" ref={touchRoot}>
         <GameScreen keysHeldByDialog={help} />
