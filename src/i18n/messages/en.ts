@@ -36,7 +36,7 @@ const en: typeof ja = {
     showQr: 'Show QR code',
     hideQr: 'Hide QR code',
     qrLabel: 'QR code for the Midnight Run address',
-    qrNote: "Let your friend scan it with their phone's camera",
+    qrNote: "Let your friend scan it with their phone's camera.",
     inAppNote:
       "Opened inside an app like LINE, it can't be installed. Tell your friend to reopen it in Safari or Chrome.",
   },
