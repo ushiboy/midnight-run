@@ -1,0 +1,19 @@
+name: Set up toolchain
+description: Install mise tools, the Rust toolchain and pnpm dependencies
+
+runs:
+  using: composite
+  steps:
+    - uses: jdx/mise-action@v5.4.0
+
+    - name: Install Rust
+      shell: bash
+      run: rustup toolchain install
+
+    - uses: Swatinem/rust-cache@v2.9.3
+      with:
+        workspaces: wasm
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
