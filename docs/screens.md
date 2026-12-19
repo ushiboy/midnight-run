@@ -30,6 +30,13 @@ Choose EASY, NORMAL, or HARD on the title (NORMAL at first). What differs is wha
 - Hooded-face icons at the right end: lives (including the one you are playing now)
 - FLOW ×N at the top left ([FLOW and feedback](flow.md))
 
+## Ghost
+
+- For each stage and mode, the run that cleared it in the best time is kept as a ghost (from GO, or from the restart after going down, to the goal). A clear in a better time replaces it; a slower one doesn't. EASY, NORMAL and HARD each have their own
+- On the next run of that stage in that mode, the ghost runs behind the runner, half see-through and tinted blue, frame for frame as it ran: it stands where it started through the countdown, sets off at GO, and starts over from the beginning on a restart after going down. It makes no sound and has no FLOW effects
+- It shows only during the countdown and the run, not on the title, GAME OVER, STAGE CLEAR or ALL CLEAR. Once it has passed the goal it is gone
+- The browser keeps the ghosts. A ghost run on an earlier layout of the stage is not shown (changes to the movement keep it)
+
 ## GAME OVER, STAGE CLEAR and ALL CLEAR
 
 - When lives reach 0 it is GAME OVER. After about 1 second Start goes to the title screen

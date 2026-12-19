@@ -1,12 +1,15 @@
 use crate::anim::{AnimId, Bank};
 use crate::backdrop::Backdrop;
 use crate::course::STAGES;
+use crate::ghost::Pose;
 use crate::hud::{self, Hud, Panel};
 use crate::input::{Input, button};
 use crate::player::{self, Player, State};
-use crate::render::{AURA, Depth, EdgeDrop, PLAYER_PAL, Placed, SCREEN_W, SPEED_LINE, Screen};
+use crate::render::{AURA, Depth, EdgeDrop, GHOST_PAL, PLAYER_PAL, Placed, SCREEN_W, SPEED_LINE, Screen};
+use crate::save::{SaveData, SavedGhost};
 use crate::sound::Sound;
 use crate::world::{FLOOR_Y, LeftRight, World};
+use serde::{Deserialize, Serialize};
 
 pub const FLOW_MIN_SPEED: f32 = 2.0;
 pub const FLOW_GRACE_FRAMES: u16 = 12;
@@ -59,10 +62,14 @@ pub struct Game {
     slow: u16,
     pub streak: u8,
     pub aura: u16,
+    readable_save: Option<SaveData>,
+    ghost: Vec<Pose>,
+    recording: Vec<Pose>,
+    save_out: Option<String>,
 }
 
 impl Game {
-    pub fn new() -> Game {
+    pub fn new(save_json: Option<&str>) -> Game {
         let world = World::course(0);
         let player = Player::new(&world, Mode::default());
         let best_x = player.x;
@@ -93,6 +100,10 @@ impl Game {
             aura: 0,
             mode: Mode::default(),
             paused: false,
+            readable_save: save_json.map_or_else(|| Some(SaveData::default()), SaveData::from_json),
+            ghost: Vec::new(),
+            recording: Vec::new(),
+            save_out: None,
         };
         g.cam_x = g.camera_target();
         g
@@ -180,6 +191,7 @@ impl Game {
             self.break_flow();
         } else {
             self.time = self.time.saturating_add(1);
+            self.recording.push(Pose::of(&self.player));
         }
         self.best_x = self.best_x.max(self.player.x);
         let now = Record { metres: self.metres(), frames: self.time };
@@ -189,6 +201,7 @@ impl Game {
         if self.player.x >= self.world.goal_x && !down {
             self.phase = Phase::Cleared { frames: 0 };
             self.stage_frames[self.stage] = self.time;
+            self.keep_if_best();
             self.cue(Sound::Go, 1.0);
         }
         self.keep_flow(down);
@@ -224,11 +237,10 @@ impl Game {
         if let Some(x) = goal_x {
             hud::goal_behind_runner(&mut self.screen, x, FLOOR_Y as i32);
         }
-        let (id, i) = pick_frame(&self.player);
-        let p = &self.player;
-        let (ax, ay) = if id.anchored_at_ledge() { (p.grip.x, p.grip.y) } else { (p.x, p.y) };
-        let frame = self.bank.frame(id, i);
-        let placed = Placed { frame, x: ax.round() as i32 - cam, y: ay.round() as i32, flip: p.facing < 0.0 };
+        if let Some(ghost) = self.ghost_pose() {
+            self.screen.half_sprite(placed(&self.bank, ghost, cam), &GHOST_PAL);
+        }
+        let placed = placed(&self.bank, Pose::of(&self.player), cam);
         if self.streak > 0 && !matches!(self.phase, Phase::Over { .. }) {
             let density = STREAK_FULL_DENSITY * self.streak as f32 / STREAK_FRAMES as f32;
             self.screen.speed_lines(placed, SPEED_LINE, density, self.frame as i32);
@@ -305,6 +317,12 @@ impl Game {
         self.break_flow();
         self.paused = false;
         self.settle_camera();
+        let course = self.world.fingerprint();
+        self.ghost = self.readable_save.as_ref().and_then(|s| s.ghost(stage, self.mode, course)).map(|g| g.poses.clone()).unwrap_or_default();
+    }
+
+    pub fn take_save(&mut self) -> Option<String> {
+        self.save_out.take()
     }
 
     fn back_to_title(&mut self) {
@@ -355,14 +373,30 @@ impl Game {
             self.cue(Sound::Count, 1.0);
         }
         let frames_left = frames_left - 1;
+        self.phase = if frames_left == 0 { Phase::Running } else { Phase::Countdown { frames_left } };
+        self.idle();
         if frames_left == 0 {
-            self.phase = Phase::Running;
             self.cue(Sound::Go, 1.0);
             self.go = GO_FRAMES;
-        } else {
-            self.phase = Phase::Countdown { frames_left };
+            self.recording = vec![Pose::of(&self.player)];
         }
-        self.idle();
+    }
+
+    fn ghost_pose(&self) -> Option<Pose> {
+        match self.phase {
+            Phase::Countdown { .. } | Phase::Running => self.ghost.get(self.time as usize).copied(),
+            Phase::Title | Phase::Over { .. } | Phase::Cleared { .. } => None,
+        }
+    }
+
+    fn keep_if_best(&mut self) {
+        let course = self.world.fingerprint();
+        let run = SavedGhost { stage: self.stage, mode: self.mode, course, poses: std::mem::take(&mut self.recording) };
+        if let Some(data) = &mut self.readable_save
+            && data.keep_if_best(run)
+        {
+            self.save_out = data.to_json();
+        }
     }
 
     fn idle(&mut self) {
@@ -400,12 +434,6 @@ impl Game {
     }
 }
 
-impl Default for Game {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Title,
@@ -437,7 +465,7 @@ impl PartialOrd for Record {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mode {
     /// No landing is fatal: from too high, without a breakfall, the runner
     /// only staggers (a hard landing); with one, rolls on.
@@ -530,6 +558,10 @@ pub fn pick_frame(p: &Player) -> (AnimId, usize) {
     }
 }
 
+fn placed(bank: &Bank, pose: Pose, cam: i32) -> Placed<'_> {
+    Placed { frame: bank.frame(pose.anim, pose.frame as usize), x: pose.x as i32 - cam, y: pose.y as i32, flip: pose.flip }
+}
+
 fn edge_drops(world: &World) -> Vec<LeftRight<EdgeDrop>> {
     let deadly = world.high_edges(player::FATAL_FALL);
     let no_jump = world.high_edges(player::FATAL_FALL - player::full_run_jump_height());
@@ -554,6 +586,7 @@ fn edge_drops(world: &World) -> Vec<LeftRight<EdgeDrop>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::save::SAVE_VERSION;
     use crate::world::FLOOR_Y;
 
     fn skip_count(g: &mut Game, buttons: u16) {
@@ -563,7 +596,12 @@ mod tests {
     }
 
     fn from_title() -> Game {
-        let mut g = Game::new();
+        from_title_with(None, Mode::default())
+    }
+
+    fn from_title_with(save: Option<&str>, mode: Mode) -> Game {
+        let mut g = Game::new(save);
+        g.mode = mode;
         g.step(button::START);
         g.step(0);
         g
@@ -571,6 +609,12 @@ mod tests {
 
     fn started() -> Game {
         let mut g = from_title();
+        skip_count(&mut g, 0);
+        g
+    }
+
+    fn started_with(save: &str, mode: Mode) -> Game {
+        let mut g = from_title_with(Some(save), mode);
         skip_count(&mut g, 0);
         g
     }
@@ -595,9 +639,13 @@ mod tests {
         }
     }
 
-    fn reach_goal(g: &mut Game) {
+    fn put_at_goal(g: &mut Game) {
         g.player.x = g.world.goal_x - 2.0;
         g.player.vx = player::MAX_RUN;
+    }
+
+    fn reach_goal(g: &mut Game) {
+        put_at_goal(g);
         for _ in 0..3 {
             g.step(button::RIGHT);
         }
@@ -615,6 +663,34 @@ mod tests {
         wait_out(g);
     }
 
+    fn stand_then_clear(g: &mut Game, frames: usize) -> Vec<Pose> {
+        let mut poses = vec![Pose::of(&g.player)];
+        let mut step = |g: &mut Game, buttons| {
+            g.step(buttons);
+            if g.time as usize == poses.len() {
+                poses.push(Pose::of(&g.player));
+            }
+        };
+        for _ in 0..frames {
+            step(g, 0);
+        }
+        put_at_goal(g);
+        while !matches!(g.phase, Phase::Cleared { .. }) {
+            step(g, button::RIGHT);
+        }
+        poses
+    }
+
+    fn best_run(frames: usize) -> (String, Vec<Pose>) {
+        let mut g = started();
+        let poses = stand_then_clear(&mut g, frames);
+        (g.take_save().expect("the first clear is kept"), poses)
+    }
+
+    fn kept_poses(save: &str) -> Vec<Pose> {
+        SaveData::from_json(save).expect("a save").ghosts.into_iter().next().expect("a ghost").poses
+    }
+
     #[test]
     fn the_swing_frames_picked_are_the_ones_drawn() {
         assert_eq!(Bank::from_sprite_sheet().len(AnimId::Swing), SWING_FRAMES);
@@ -622,7 +698,7 @@ mod tests {
 
     #[test]
     fn the_game_waits_on_the_title_until_start() {
-        let mut g = Game::new();
+        let mut g = Game::new(None);
         let x = g.player.x;
         for _ in 0..200 {
             g.step(button::RIGHT | button::B);
@@ -637,7 +713,7 @@ mod tests {
 
     #[test]
     fn a_starts_the_game_from_the_title_like_start() {
-        let mut g = Game::new();
+        let mut g = Game::new(None);
         g.step(button::DOWN);
         g.step(button::A);
         assert_eq!(g.countdown_number(), Some(3), "counting down");
@@ -646,7 +722,7 @@ mod tests {
 
     #[test]
     fn the_mode_is_picked_on_the_title_and_kept_for_the_next_game() {
-        let mut g = Game::new();
+        let mut g = Game::new(None);
         assert_eq!(g.mode, Mode::Normal);
         g.step(button::DOWN);
         g.step(0);
@@ -672,7 +748,7 @@ mod tests {
     #[test]
     fn hard_does_not_mark_the_edges_too_high_to_drop_off() {
         let shot = |mode| {
-            let mut g = Game::new();
+            let mut g = Game::new(None);
             (g.phase, g.mode) = (Phase::Running, mode);
             (g.player.x, g.player.y) = (2640.0, 94.0);
             g.settle_camera();
@@ -716,7 +792,7 @@ mod tests {
 
     #[test]
     fn the_run_starts_after_counting_down_three_two_one() {
-        let mut g = Game::new();
+        let mut g = Game::new(None);
         g.step(button::START);
         g.take_sounds();
         let x = g.player.x;
@@ -771,7 +847,7 @@ mod tests {
 
     #[test]
     fn start_is_asked_for_only_when_it_would_go_on() {
-        let mut g = Game::new();
+        let mut g = Game::new(None);
         assert!(g.waits_for_start(), "on the title");
         g.step(button::START);
         g.step(0);
@@ -980,5 +1056,138 @@ mod tests {
         g.step(0);
         g.step(button::START);
         assert_eq!(g.countdown_number(), Some(3), "counted down again");
+    }
+
+    #[test]
+    fn the_first_clear_of_a_stage_hands_over_a_save_once() {
+        let mut g = started();
+        let poses = stand_then_clear(&mut g, 20);
+        let save = g.take_save().expect("a save to keep");
+        assert_eq!(kept_poses(&save), poses, "the run from GO to the goal");
+        assert_eq!(g.take_save(), None);
+    }
+
+    #[test]
+    fn the_best_run_plays_back_frame_for_frame_as_the_ghost() {
+        let (save, poses) = best_run(30);
+        let mut g = started_with(&save, Mode::Normal);
+        while (g.time as usize) < poses.len() {
+            assert_eq!(g.ghost_pose(), Some(poses[g.time as usize]), "at {}", g.time);
+            g.step(0);
+        }
+    }
+
+    #[test]
+    fn the_ghost_is_gone_once_it_reached_the_goal() {
+        let (save, poses) = best_run(30);
+        let mut g = started_with(&save, Mode::Normal);
+        while (g.time as usize) < poses.len() {
+            g.step(0);
+        }
+        assert_eq!(g.ghost_pose(), None);
+    }
+
+    #[test]
+    fn the_ghost_stands_where_it_started_through_the_countdown() {
+        let (save, poses) = best_run(30);
+        let mut g = Game::new(Some(&save));
+        assert_eq!(g.ghost_pose(), None, "not on the title");
+        g.step(button::START);
+        g.step(0);
+        assert_eq!(g.ghost_pose(), Some(poses[0]));
+    }
+
+    #[test]
+    fn no_ghost_shows_on_the_stage_clear() {
+        let (save, _) = best_run(30);
+        let mut g = started_with(&save, Mode::Normal);
+        reach_goal(&mut g);
+        assert_eq!(g.ghost_pose(), None);
+    }
+
+    #[test]
+    fn no_ghost_shows_on_the_game_over() {
+        let (save, poses) = best_run(600);
+        let mut g = started_with(&save, Mode::Normal);
+        for _ in 0..LIVES {
+            fall_to_death(&mut g);
+            g.step(0);
+            skip_count(&mut g, 0);
+        }
+        assert!(matches!(g.phase, Phase::Over { .. }), "the game is over");
+        assert!((g.time as usize) < poses.len(), "the ghost has not run out yet");
+        assert_eq!(g.ghost_pose(), None);
+    }
+
+    #[test]
+    fn each_stage_keeps_its_own_ghost() {
+        let (first, _) = best_run(30);
+        let mut g = started_with(&first, Mode::Normal);
+        clear_stage(&mut g);
+        g.step(button::START);
+        assert_eq!(g.stage, 1);
+        assert_eq!(g.ghost_pose(), None, "the first stage's ghost is not shown on the second");
+        skip_count(&mut g, 0);
+        stand_then_clear(&mut g, 10);
+        let both = SaveData::from_json(&g.take_save().expect("the second stage's first clear is kept")).expect("a save");
+        let mut stages: Vec<usize> = both.ghosts.iter().map(|k| k.stage).collect();
+        stages.sort_unstable();
+        assert_eq!(stages, [0, 1]);
+    }
+
+    #[test]
+    fn a_faster_clear_replaces_the_ghost_and_a_slower_one_does_not() {
+        let (save, _) = best_run(30);
+        let mut slower = started_with(&save, Mode::Normal);
+        stand_then_clear(&mut slower, 40);
+        assert_eq!(slower.take_save(), None);
+        let mut faster = started_with(&save, Mode::Normal);
+        let poses = stand_then_clear(&mut faster, 10);
+        assert_eq!(kept_poses(&faster.take_save().expect("a better time is kept")), poses);
+    }
+
+    #[test]
+    fn each_mode_keeps_its_own_ghost() {
+        let (normal, _) = best_run(30);
+        let mut hard = started_with(&normal, Mode::Hard);
+        assert_eq!(hard.ghost_pose(), None, "the normal ghost is not shown in hard");
+        stand_then_clear(&mut hard, 40);
+        let both = hard.take_save().expect("the first hard clear is kept");
+        assert!(started_with(&both, Mode::Normal).ghost_pose().is_some(), "the normal ghost is still kept");
+        assert!(started_with(&both, Mode::Hard).ghost_pose().is_some());
+    }
+
+    #[test]
+    fn going_down_starts_the_recording_over() {
+        let mut g = started();
+        run_right(&mut g, 20);
+        fall_to_death(&mut g);
+        g.step(0);
+        skip_count(&mut g, 0);
+        let poses = stand_then_clear(&mut g, 10);
+        assert_eq!(kept_poses(&g.take_save().expect("a save")), poses);
+    }
+
+    #[test]
+    fn a_ghost_run_on_another_layout_of_the_stage_is_not_shown() {
+        let (save, _) = best_run(30);
+        let mut data = SaveData::from_json(&save).expect("a save");
+        data.ghosts[0].course ^= 1;
+        assert_eq!(started_with(&data.to_json().expect("written"), Mode::Normal).ghost_pose(), None);
+    }
+
+    #[test]
+    fn a_save_from_a_newer_build_is_never_written_over() {
+        let newer = format!(r#"{{"version":{}}}"#, SAVE_VERSION + 1);
+        let mut g = started_with(&newer, Mode::Normal);
+        stand_then_clear(&mut g, 10);
+        assert_eq!(g.take_save(), None);
+    }
+
+    #[test]
+    fn an_unreadable_save_is_written_over() {
+        let mut g = started_with("nope", Mode::Normal);
+        stand_then_clear(&mut g, 10);
+        assert!(g.take_save().is_some());
     }
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { startFixedLoop } from '../game/gameLoop';
 import { InputController } from '../game/input';
 import { soundBoard } from '../game/sound';
+import { readStored, STORAGE_KEYS, writeStored } from '../game/storage';
 import { touchInput } from '../game/touch';
 import { type CoreStatus, loadGameCore } from '../game/wasmCore';
 
@@ -24,7 +25,7 @@ export function GameScreen({ onStatus, keysHeldByDialog = false }: Props) {
     let cancelled = false;
     let cleanup: (() => void) | undefined;
 
-    loadGameCore()
+    loadGameCore(readStored(STORAGE_KEYS.save))
       .then((core) => {
         if (cancelled) return core.dispose();
         const canvas = canvasRef.current;
@@ -45,6 +46,8 @@ export function GameScreen({ onStatus, keysHeldByDialog = false }: Props) {
           step: () => {
             core.step(input.read());
             for (const s of core.takeSounds()) soundBoard.play(s.kind, s.strength, s.pan, s.scaleStep);
+            const save = core.takeSave();
+            if (save !== undefined) writeStored(STORAGE_KEYS.save, save);
           },
           draw: () => {
             core.render();

@@ -26,6 +26,8 @@ pub const PLAYER_PAL: [Rgb; 16] = [
     to_snes15(232, 232, 244),
 ];
 
+pub const GHOST_PAL: [Rgb; 16] = tinted(PLAYER_PAL, to_snes15(110, 140, 220));
+
 pub const AURA: Rgb = to_snes15(176, 208, 255);
 pub const SPEED_LINE: Rgb = to_snes15(92, 126, 214);
 
@@ -219,6 +221,26 @@ impl Screen {
     }
 
     pub fn sprite(&mut self, at: Placed, pal: &[Rgb; 16]) {
+        self.paint(at, |_, c| pal[c as usize]);
+    }
+
+    pub fn half_sprite(&mut self, at: Placed, pal: &[Rgb; 16]) {
+        self.paint(at, |behind, c| half(behind, pal[c as usize]));
+    }
+
+    pub fn put(&mut self, x: i32, y: i32, c: Rgb) {
+        self.put_with(x, y, |_| c);
+    }
+
+    fn put_with(&mut self, x: i32, y: i32, colour: impl Fn(Rgb) -> Rgb) {
+        if (0..SCREEN_W as i32).contains(&x) && (0..SCREEN_H as i32).contains(&y) {
+            let px = self.rgb_mut(x, y);
+            let behind = [px[0], px[1], px[2]];
+            px.copy_from_slice(&colour(behind));
+        }
+    }
+
+    fn paint(&mut self, at: Placed, colour: impl Fn(Rgb, u8) -> Rgb) {
         let f = at.frame;
         for cy in f.drawn_y.clone() {
             for cx in f.drawn_x.clone() {
@@ -227,14 +249,8 @@ impl Screen {
                     continue;
                 }
                 let (sx, sy) = at.on_screen(cx as i32, cy as i32);
-                self.put(sx, sy, pal[c as usize]);
+                self.put_with(sx, sy, |behind| colour(behind, c));
             }
-        }
-    }
-
-    pub fn put(&mut self, x: i32, y: i32, c: Rgb) {
-        if (0..SCREEN_W as i32).contains(&x) && (0..SCREEN_H as i32).contains(&y) {
-            self.rgb_mut(x, y).copy_from_slice(&c);
         }
     }
 
@@ -355,6 +371,23 @@ pub const fn to_snes15(r: u8, g: u8, b: u8) -> Rgb {
         (v & 0xf8) | (v >> 5)
     }
     [c(r), c(g), c(b)]
+}
+
+const fn half(a: Rgb, b: Rgb) -> Rgb {
+    const fn mid(a: u8, b: u8) -> u8 {
+        ((a as u16 + b as u16) / 2) as u8
+    }
+    [mid(a[0], b[0]), mid(a[1], b[1]), mid(a[2], b[2])]
+}
+
+const fn tinted(pal: [Rgb; 16], tint: Rgb) -> [Rgb; 16] {
+    let mut out = pal;
+    let mut i = 0;
+    while i < pal.len() {
+        out[i] = half(pal[i], tint);
+        i += 1;
+    }
+    out
 }
 
 fn visible(x: i32, y: i32, w: i32, h: i32) -> (Range<i32>, Range<i32>) {

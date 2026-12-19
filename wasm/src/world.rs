@@ -41,6 +41,17 @@ impl World {
         w
     }
 
+    /// A hash of the layout (FNV-1a over every coordinate) that stays the
+    /// same across builds while the layout does.
+    pub fn fingerprint(&self) -> u32 {
+        const OFFSET_BASIS: u32 = 0x811C_9DC5;
+        const PRIME: u32 = 0x0100_0193;
+        let rects = self.solids.iter().flat_map(|r| [r.x, r.y, r.w, r.h]);
+        let pipes = self.pipes.iter().flat_map(|p| [p.x, p.y]);
+        let rest = [self.width, self.height, self.start_feet.0, self.start_feet.1, self.goal_x];
+        rest.into_iter().chain(rects).chain(pipes).flat_map(|v| v.to_bits().to_le_bytes()).fold(OFFSET_BASIS, |h, b| (h ^ b as u32).wrapping_mul(PRIME))
+    }
+
     pub fn pits(&self) -> Vec<Range<f32>> {
         let mut floor: Vec<_> = self.solids.iter().filter(|s| s.y == FLOOR_Y).collect();
         floor.sort_by(|a, b| a.x.total_cmp(&b.x));
@@ -174,5 +185,34 @@ mod tests {
         assert_eq!(edges[0], LeftRight { left: false, right: false }, "the floor");
         assert_eq!(edges[1], LeftRight { left: false, right: false }, "low; the right side is a wall up");
         assert_eq!(edges[2], LeftRight { left: false, right: true }, "onto the low wall, then down to the floor");
+    }
+
+    #[test]
+    fn moving_a_block_by_a_pixel_changes_the_fingerprint() {
+        let laid = |x: f32| {
+            let mut w = World::flat(1000.0);
+            w.solids.push(Rect::new(x, FLOOR_Y - 40.0, 32.0, 40.0));
+            w
+        };
+        assert_eq!(laid(300.0).fingerprint(), laid(300.0).fingerprint(), "the same layout");
+        assert_ne!(laid(300.0).fingerprint(), laid(301.0).fingerprint());
+    }
+
+    #[test]
+    fn the_fingerprint_of_a_layout_stays_what_saved_ghosts_were_kept_with() {
+        let mut w = World::flat(1000.0);
+        w.solids.push(Rect::new(300.0, FLOOR_Y - 40.0, 32.0, 40.0));
+        w.pipes.push(Pipe { x: 400.0, y: 90.0 });
+        w.goal_x = 960.0;
+        assert_eq!(w.fingerprint(), 0x6787_F0EC, "a changed fingerprint hides every kept ghost");
+    }
+
+    #[test]
+    fn moving_a_pipe_by_a_pixel_changes_the_fingerprint() {
+        let mut w = World::flat(1000.0);
+        w.pipes.push(Pipe { x: 400.0, y: 90.0 });
+        let before = w.fingerprint();
+        w.pipes[0].y += 1.0;
+        assert_ne!(w.fingerprint(), before);
     }
 }

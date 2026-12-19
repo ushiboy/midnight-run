@@ -7,10 +7,12 @@ pub mod assets;
 pub mod backdrop;
 pub mod course;
 pub mod game;
+pub mod ghost;
 pub mod hud;
 pub mod input;
 pub mod player;
 pub mod render;
+pub mod save;
 pub mod sound;
 pub mod world;
 
@@ -24,9 +26,16 @@ pub struct GameHandle {
 #[wasm_bindgen]
 impl GameHandle {
     #[wasm_bindgen(constructor)]
-    pub fn new() -> GameHandle {
+    pub fn new(save_json: Option<String>) -> GameHandle {
         console_error_panic_hook::set_once();
-        GameHandle { game: game::Game::new() }
+        GameHandle { game: game::Game::new(save_json.as_deref()) }
+    }
+
+    /// The JSON for the page to keep, once, after a stage is cleared in a
+    /// new best time.
+    #[wasm_bindgen(js_name = takeSave)]
+    pub fn take_save(&mut self) -> Option<String> {
+        self.game.take_save()
     }
 
     pub fn render(&mut self) {
@@ -60,12 +69,6 @@ impl GameHandle {
 
     pub fn landing_label(&self) -> String {
         self.game.player.last_landing.label().to_string()
-    }
-}
-
-impl Default for GameHandle {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
