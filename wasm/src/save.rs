@@ -1,5 +1,5 @@
+use crate::figure::{self, Figure};
 use crate::game::Mode;
-use crate::ghost::{self, Pose};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -11,19 +11,25 @@ const _: () = assert!(MIGRATIONS.len() as u32 == SAVE_VERSION - 1, "one migratio
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SaveData {
-    pub version: u32,
-    pub ghosts: Vec<SavedGhost>,
+    version: u32,
+    ghosts: Vec<SavedGhost>,
 }
 
-/// The best run of `stage` (from 0) in `mode`, on the course whose
+/// Which ghost: the one of `stage` (from 0) in `mode`, on the course whose
 /// `World::fingerprint` is `course`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SavedGhost {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GhostKey {
     pub stage: usize,
     pub mode: Mode,
     pub course: u32,
-    #[serde(with = "packed_poses")]
-    pub poses: Vec<Pose>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedGhost {
+    #[serde(flatten)]
+    pub key: GhostKey,
+    #[serde(with = "packed_figures")]
+    pub figures: Vec<Figure>,
 }
 
 impl Default for SaveData {
@@ -57,37 +63,43 @@ impl SaveData {
         serde_json::to_string(self).ok()
     }
 
-    pub fn ghost(&self, stage: usize, mode: Mode, course: u32) -> Option<&SavedGhost> {
-        self.ghosts.iter().find(|g| (g.stage, g.mode, g.course) == (stage, mode, course))
+    pub fn ghost(&self, key: GhostKey) -> Option<&SavedGhost> {
+        self.ghosts.iter().find(|g| g.key == key)
     }
 
     /// Keeps `run` as the ghost of its stage and mode unless the one kept
     /// there, on the same course, is as fast or faster; true if kept.
     pub fn keep_if_best(&mut self, run: SavedGhost) -> bool {
-        if self.ghost(run.stage, run.mode, run.course).is_some_and(|kept| kept.poses.len() <= run.poses.len()) {
+        if self.ghost(run.key).is_some_and(|kept| kept.figures.len() <= run.figures.len()) {
             return false;
         }
-        self.ghosts.retain(|g| (g.stage, g.mode) != (run.stage, run.mode));
+        self.ghosts.retain(|g| !g.key.is_on_the_stage_and_mode_of(run.key));
         self.ghosts.push(run);
         true
     }
 }
 
-mod packed_poses {
-    use super::{Pose, ghost};
+impl GhostKey {
+    fn is_on_the_stage_and_mode_of(self, other: GhostKey) -> bool {
+        (self.stage, self.mode) == (other.stage, other.mode)
+    }
+}
+
+mod packed_figures {
+    use super::{Figure, figure};
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD;
     use serde::de::Error;
     use serde::{Deserialize, Deserializer, Serializer};
 
-    pub fn serialize<S: Serializer>(poses: &[Pose], s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(&STANDARD.encode(ghost::pack(poses)))
+    pub fn serialize<S: Serializer>(figures: &[Figure], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&STANDARD.encode(figure::pack(figures)))
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Pose>, D::Error> {
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Figure>, D::Error> {
         let text = String::deserialize(d)?;
         let bytes = STANDARD.decode(text).map_err(D::Error::custom)?;
-        ghost::unpack(&bytes).ok_or_else(|| D::Error::custom("not poses of this build"))
+        figure::unpack(&bytes).ok_or_else(|| D::Error::custom("not figures of this build"))
     }
 }
 
@@ -98,9 +110,12 @@ mod tests {
 
     const SAMPLES: &[&str] = &[include_str!("save_samples/v1.json")];
 
+    const KEY: GhostKey = GhostKey { stage: 1, mode: Mode::Normal, course: 0xDEAD_BEEF };
+
     fn ghost(mode: Mode) -> SavedGhost {
-        let poses = vec![Pose { anim: AnimId::Run, frame: 3, x: 48, y: 208, flip: false }, Pose { anim: AnimId::Leap, frame: 1, x: 51, y: 190, flip: true }];
-        SavedGhost { stage: 1, mode, course: 0xDEAD_BEEF, poses }
+        let figures =
+            vec![Figure { anim: AnimId::Run, frame: 3, x: 48, y: 208, flip: false }, Figure { anim: AnimId::Leap, frame: 1, x: 51, y: 190, flip: true }];
+        SavedGhost { key: GhostKey { mode, ..KEY }, figures }
     }
 
     #[test]
@@ -118,11 +133,12 @@ mod tests {
 
     #[test]
     fn the_version_1_sample_reads_as_the_ghosts_written_in_it() {
-        let poses = vec![Pose { anim: AnimId::Idle, frame: 0, x: 48, y: 208, flip: false }, Pose { anim: AnimId::Vault, frame: 5, x: -3, y: -40, flip: true }];
+        let figures =
+            vec![Figure { anim: AnimId::Idle, frame: 0, x: 48, y: 208, flip: false }, Figure { anim: AnimId::Vault, frame: 5, x: -3, y: -40, flip: true }];
         let ghosts = Mode::TITLE_MENU
             .iter()
             .enumerate()
-            .map(|(stage, &mode)| SavedGhost { stage, mode, course: 0x1234_5678 + stage as u32, poses: poses.clone() })
+            .map(|(stage, &mode)| SavedGhost { key: GhostKey { stage, mode, course: 0x1234_5678 + stage as u32 }, figures: figures.clone() })
             .collect();
         assert_eq!(SaveData::from_json(SAMPLES[0]), Some(SaveData { version: SAVE_VERSION, ghosts }));
     }
@@ -157,7 +173,7 @@ mod tests {
 
     #[test]
     fn a_save_of_this_version_whose_ghosts_cannot_be_read_is_not_read() {
-        for ghost in [r#""poses":"!!","mode":"Normal""#, r#""poses":"EQAAAAAAAA==","mode":"Normal""#, r#""poses":"","mode":"Turbo""#] {
+        for ghost in [r#""figures":"!!","mode":"Normal""#, r#""figures":"EQAAAAAAAA==","mode":"Normal""#, r#""figures":"","mode":"Turbo""#] {
             let text = format!(r#"{{"version":{SAVE_VERSION},"ghosts":[{{"stage":0,"course":1,{ghost}}}]}}"#);
             assert_eq!(SaveData::from_json(&text), None, "{text}");
         }
@@ -173,10 +189,10 @@ mod tests {
     #[test]
     fn a_ghost_is_found_only_on_its_own_stage_mode_and_course() {
         let save = SaveData { version: SAVE_VERSION, ghosts: vec![ghost(Mode::Normal)] };
-        assert!(save.ghost(1, Mode::Normal, 0xDEAD_BEEF).is_some());
-        assert!(save.ghost(0, Mode::Normal, 0xDEAD_BEEF).is_none(), "another stage");
-        assert!(save.ghost(1, Mode::Hard, 0xDEAD_BEEF).is_none(), "another mode");
-        assert!(save.ghost(1, Mode::Normal, 0xDEAD_BEEE).is_none(), "another course");
+        assert!(save.ghost(KEY).is_some());
+        assert!(save.ghost(GhostKey { stage: 0, ..KEY }).is_none(), "another stage");
+        assert!(save.ghost(GhostKey { mode: Mode::Hard, ..KEY }).is_none(), "another mode");
+        assert!(save.ghost(GhostKey { course: 0xDEAD_BEEE, ..KEY }).is_none(), "another course");
     }
 
     #[test]
@@ -184,7 +200,7 @@ mod tests {
         for extra_frames in [0, 1] {
             let mut save = SaveData { version: SAVE_VERSION, ghosts: vec![ghost(Mode::Normal)] };
             let mut run = ghost(Mode::Normal);
-            run.poses.extend(std::iter::repeat_n(run.poses[1], extra_frames));
+            run.figures.extend(std::iter::repeat_n(run.figures[1], extra_frames));
             assert!(!save.keep_if_best(run), "{extra_frames} frames slower");
         }
     }
@@ -193,8 +209,8 @@ mod tests {
     fn a_run_on_another_course_replaces_the_ghost_kept_there() {
         let mut save = SaveData { version: SAVE_VERSION, ghosts: vec![ghost(Mode::Normal)] };
         let mut relaid = ghost(Mode::Normal);
-        relaid.course ^= 1;
-        relaid.poses.push(relaid.poses[1]);
+        relaid.key.course ^= 1;
+        relaid.figures.push(relaid.figures[1]);
         assert!(save.keep_if_best(relaid.clone()));
         assert_eq!(save.ghosts, vec![relaid]);
     }

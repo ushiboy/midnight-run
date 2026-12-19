@@ -27,23 +27,23 @@ Let the player feel themselves getting better. For each stage and mode, the run 
 
 `Player::update(&world, &input)` is pure, so recording the joypad word and re-simulating would give the smallest data. But the numbers in `wasm/src/player.rs` are tuned often; an input ghost would drift with every tuning, and a second `Player` would need its side effects (sounds, moves, FLOW) silenced. Recording the pose keeps showing what the player actually did.
 
-- `Pose { anim: AnimId, frame: u8, x: i16, y: i16, flip: bool }`: what the runner's sprite is drawn from. The choice now inlined in `Game::render` (`pick_frame` → anchor at grip or feet → `flip`) moves into one `Pose::of(&Player)`, used both to draw the runner and to record the ghost
+- `Figure { anim: AnimId, frame: u8, x: i16, y: i16, flip: bool }` in `wasm/src/figure.rs`: the pose as the runner's sprite is drawn from it. The choice once inlined in `Game::render` (`pick_frame` → anchor at grip or feet → `flip`) is `Figure::of(&Player)`, used both to draw the runner and to record the ghost; `pick_frame` lives there too. (Not `Pose`: `anim::pose::Pose` is the skeleton the sprite sheet is drawn from)
 - Recorded in `Game::step`, not in `render` (`render` runs once per animation frame after up to 4 steps)
-- Indexing: `poses[0]` is the pose at GO, `poses[t]` the pose when `time == t`. A step that does not advance `time` (the step the runner goes down on) does not push. So a cleared run has `poses.len() == clear time + 1`, and there is no separate time field
-- The recording starts over at GO (the end of every countdown: a new stage, or the restart after going down), where `poses[0]` is taken
+- Indexing: `figures[0]` is the figure at GO, `figures[t]` the figure when `time == t`. A step that does not advance `time` (the step the runner goes down on) does not push. So a cleared run has `figures.len() == clear time + 1`, and there is no separate time field
+- The recording starts over at GO (the end of every countdown: a new stage, or the restart after going down), where `figures[0]` is taken
 - On STAGE CLEAR, if the time beats the kept ghost of this stage and mode (or there is none), the recording replaces it and the save is handed to the page
 
 ## 3. Saving
 
 The versioned save of the lemoned boilerplate (`wasm/src/save.rs`, `save_samples/`, the `save-version` skill) is brought over. Its frequent-save machinery is not.
 
-- `SaveData { version, ghosts: Vec<SavedGhost> }`, `SavedGhost { stage, mode, course, poses }`. `poses` is the packed poses (7 bytes each) in base64
+- `SaveData { version, ghosts: Vec<SavedGhost> }`, `SavedGhost { key: GhostKey, figures }` with `GhostKey { stage, mode, course }` flattened into the ghost's JSON. `figures` is the packed figures (7 bytes each) in base64. `GhostKey` is the one way a ghost is named: the game holds the key of the stage it is on (set in `enter_stage`, so the fingerprint is taken once per stage), looks the ghost up with it each frame and records the run under it
 - `GameHandle::new(save: Option<String>)`; `GameHandle::take_save() -> Option<String>` gives the JSON once after a ghost is replaced
 - Storage keys go in one table in `src/game/storage.ts` (`STORAGE_KEYS`): the new `midnight-run.save`, and `midnight-run.muted` moved there from `sound.ts` (same key, so players keep their setting)
 - The page reads `midnight-run.save` when it creates the core and, when `take_save` gives something, writes it with `writeStored` right away (once per new best, on the STAGE CLEAR screen). No `saveWriter`, no `flushSave`, no erase: the data changes only at STAGE CLEAR
 - `SaveData::from_json` gives `None`, and the save is never written over, when a newer build wrote it or when a save of this version or older holds ghosts this build cannot read (an unknown `AnimId` index or `Mode`, broken base64). Only text that is not a save at all (not JSON, no version of 1 or more) reads as an empty save
 - **Newer save, older build**: a cached older build (service worker) that cannot read a save with content does not write at all for that session, so it cannot replace 12 ghosts with 1
-- Any change to `AnimId::ALL` or to the names of `Mode`, adding at the end included, raises `SAVE_VERSION`: tests in `ghost.rs` and `save.rs` pin both as the saves were written, so the change fails until the version is raised (the skill says how). Without the raise an older build would read such a save as one it cannot read; with it, as a newer save. Either way it plays without ghosts and writes nothing
+- Any change to `AnimId::ALL` or to the names of `Mode`, adding at the end included, raises `SAVE_VERSION`: tests in `figure.rs` and `save.rs` pin both as the saves were written, so the change fails until the version is raised (the skill says how). Without the raise an older build would read such a save as one it cannot read; with it, as a newer save. Either way it plays without ghosts and writes nothing
 - A save of this version that is damaged also stops writes for good (accepted: `localStorage` writes whole strings, so this needs a hand-edited save)
 - New wasm dependencies: `serde`, `serde_json`, `base64`. The release wasm grew from 308,003 to 399,563 bytes (+91 KB, about 30%), almost all `serde_json`
 - Size: 7 bytes × 60 frames/s ≈ 25 KB/min raw, ≈ 34 KB in base64, ≈ 68 KB of `localStorage` (UTF-16). 12 ghosts of a few minutes fit
@@ -55,7 +55,7 @@ FNV-1a over the laid-out `World` (`width`, `height`, `solids`, `pipes`, `start_f
 
 ## 4. Playback
 
-- The ghost of the current stage and mode is looked up by `time` (`poses[time]`); nothing is simulated. Pause and countdown follow by themselves, and while the runner is down `time` keeps going, so the ghost keeps running
+- The ghost of the current stage and mode is looked up by `time` (`figures[time]`); nothing is simulated. Pause and countdown follow by themselves, and while the runner is down `time` keeps going, so the ghost keeps running
 - Drawn behind the runner, before the runner's sprite, with no sound, aura or speed lines
 - Whether it is drawn is one decision on `Phase` (R6)
 
@@ -64,10 +64,10 @@ FNV-1a over the laid-out `World` (`width`, `height`, `solids`, `pipes`, `start_f
 1. `save.rs`: a save reads back as written; the version 1 sample reads as exactly the ghosts written in it (every mode, the last `AnimId`, `flip`, negative coordinates); a newer version, or ghosts this build cannot read, give `None`; not-a-save reads as empty; the names of `Mode` are pinned
 2. A clear with no ghost yet hands over a save; a faster clear replaces the ghost; an equal or slower one hands over nothing
 3. Ghosts of different stages and of different modes are kept apart, and looked up by stage, mode and course
-4. Played back with the same inputs, the ghost's pose equals the runner's recorded pose on every frame (the strongest check of the indexing)
+4. Played back with the same inputs, the ghost's figure equals the runner's recorded figure on every frame (the strongest check of the indexing)
 5. Recording happens with `step` alone (no `render`)
 6. Going down and restarting starts a new recording
-7. A ghost whose fingerprint differs from the stage is not shown; poses with an unknown `AnimId` do not unpack; `AnimId::ALL` is pinned
+7. A ghost whose fingerprint differs from the stage is not shown; figures with an unknown `AnimId` do not unpack; `AnimId::ALL` is pinned
 8. An older build that cannot read the save hands over nothing
 9. No ghost on the title, STAGE CLEAR or GAME OVER
 10. Course: fingerprint changes on a 1px move and is pinned for one layout; widths fit `i16`
@@ -88,7 +88,7 @@ Chosen from candidate images rendered with a throwaway example: **half blend, bl
 | Screens with the ghost | Countdown and run only (R6) |
 | Older build and newer save | Plays without ghosts and saves nothing that session |
 | When a ghost is dropped | Layout changes (any 1px); physics changes keep it |
-| Encoding of poses | base64 with the `base64` crate |
+| Encoding of figures | base64 with the `base64` crate |
 | Ghost at its goal | Disappears |
 | `muted` key | Moved into `STORAGE_KEYS` in this change |
 | Look | Half blend, blue tint (candidate F) |

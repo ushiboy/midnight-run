@@ -2,7 +2,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use midnight_core::anim::{AnimId, Bank};
-use midnight_core::game::{self, Mode, pick_frame};
+use midnight_core::figure::pick_frame;
+use midnight_core::game::{self, Mode};
 use midnight_core::hud;
 use midnight_core::input::{Input, button};
 use midnight_core::player::{self, Player, State};
