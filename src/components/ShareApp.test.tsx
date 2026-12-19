@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n/I18nProvider';
 import { ShareApp } from './ShareApp';
@@ -64,16 +64,27 @@ describe('ShareApp', () => {
     expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
   });
 
-  it('hands the share sheet the title, message and top page URL', () => {
+  it('hands the share sheet the title, message and top page URL', async () => {
     const share = vi.fn().mockResolvedValue(undefined);
     stubNavigator({ share });
     renderShare();
-    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Share' });
+    fireEvent.click(button);
     expect(share).toHaveBeenCalledWith({
       title: 'Midnight Run',
       text: expect.stringContaining('Midnight Run is a parkour action game'),
       url: 'https://example.com/game/',
     });
+    await waitFor(() => expect(button.disabled).toBe(false));
+  });
+
+  it('shows no status and enables the button again when the share sheet is cancelled', async () => {
+    stubNavigator({ share: vi.fn().mockRejectedValue(new DOMException('Share canceled', 'AbortError')) });
+    const { container } = renderShare();
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Share' });
+    fireEvent.click(button);
+    await waitFor(() => expect(button.disabled).toBe(false));
+    expect(container.querySelector('[aria-live]')?.textContent).toBe('');
   });
 
   it('disables the button while the share sheet is open', async () => {
